@@ -301,6 +301,7 @@ nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--pink)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -325,9 +326,15 @@ const last={},pairSubs={},loadT=Date.now(),seenPing=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const pair=(a,b)=>[a,b].sort().join('_');
 const me=()=>P[uid];
-const nm=id=>(P[id]&&P[id].name)||'Someone';
+const pAt={},pWant=new Set(),pBusy=new Set();let pTimer=null;
+function want(id){if(!id||!db||id===uid)return;const a=pAt[id];if(a&&Date.now()-a<120000)return;if(pWant.has(id))return;pWant.add(id);if(!pTimer)pTimer=setTimeout(flushP,60)}
+async function flushP(){pTimer=null;const ids=[...pWant];pWant.clear();
+  for(let i=0;i<ids.length;i+=30){const ch=ids.slice(i,i+30);ch.forEach(id=>{pAt[id]=Date.now();pBusy.add(id)});
+    try{const s=await db.collection('profiles').where(firebase.firestore.FieldPath.documentId(),'in',ch).get();s.docs.forEach(d=>{P[d.id]=d.data()})}catch(e){ch.forEach(id=>delete pAt[id])}ch.forEach(id=>pBusy.delete(id))}
+  if(!joined||view==='edit')return;render();if(view==='chat'){drawMsgs();if(cur&&cur.type==='dm')$('#ctitle').textContent=nm(cur.other);if(cur&&cur.type==='group'){const g=groups.find(x=>x.id===cur.gid);if(g){cur.sub=g.members.map(m=>m===uid?'You':nm(m)).join(', ');subLine()}}}if(view==='me'||view==='prof')drawWall()}
+const nm=id=>{want(id);return (P[id]&&P[id].name)||'Someone'};
 function ago(t){if(!t)return'';const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'h';return new Date(t).toLocaleDateString()}
-function av(id,size){const p=P[id]||{};const st=`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px`;
+function av(id,size){want(id);const p=P[id]||{};const st=`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px`;
   if(typeof p.pic==='string'&&p.pic.startsWith('data:image/jpeg'))return `<img class="av" alt="" style="${st}" src="${esc(p.pic)}">`;
   const c=COLORS.includes(p.color)?p.color:COLORS[0];const ini=(p.name||'?').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
   return `<span class="av" style="${st};background:${c}">${esc(ini)}</span>`}
@@ -340,8 +347,11 @@ function reqOut(){return links().filter(c=>c.st==='pending'&&c.by===uid)}
 function myGroups(){return groups.filter(g=>Array.isArray(g.members)&&g.members.includes(uid))}
 const bigEmo=t=>t&&t.length<=14&&/\p{Extended_Pictographic}/u.test(t)&&t.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}️‍\s]/gu,'')==='';
 
+let updUnsub=null,updIds=[];
 function show(v){
   view=v;
+  if(v==='updates'&&!updUnsub)updUnsub=db.collection('profiles').orderBy('su','desc').limit(40).onSnapshot(s=>{updIds=s.docs.map(d=>{P[d.id]=d.data();pAt[d.id]=Date.now();return d.id});if(view==='updates')render()},()=>{});
+  if(v!=='updates'&&updUnsub){try{updUnsub()}catch(e){}updUnsub=null}
   document.querySelectorAll('.view').forEach(s=>s.classList.add('hide'));
   const map={chats:'#v-chats',rooms:'#v-rooms',updates:'#v-updates',me:'#v-prof',prof:'#v-prof',chat:'#v-chat',edit:'#v-edit',group:'#v-group',gm:'#v-gm',newroom:'#v-newroom'};
   $(map[v]).classList.remove('hide');
@@ -401,7 +411,7 @@ function renderRooms(){
     :`<div class="empty">${f?'No rooms on this topic yet.':'No rooms yet.'} Tap "Start a room" to open the first one.</div>`;
 }
 function renderUpdates(){
-  const ps=Object.entries(P).filter(([id,p])=>p&&p.su&&!isBlocked(id)).sort((a,b)=>b[1].su-a[1].su).slice(0,40);
+  const ps=updIds.map(id=>[id,P[id]]).filter(([id,p])=>p&&p.su&&!isBlocked(id));
   $('#ulist').innerHTML=ps.length?ps.map(([id,p])=>`<button class="item" data-prof="${esc(id)}">${av(id,48)}<span class="t"><span class="n">${esc(p.name)}</span><span class="s">${esc(p.status||'Available')}${p.mood?' · Mood: '+esc(p.mood):''}</span>${p.song?`<span class="s">Now playing: ${esc(p.song)}</span>`:''}</span><span class="mute">${esc(ago(p.su))}</span></button>`).join('')
     :`<div class="empty">No updates yet.</div>`;
 }
@@ -410,17 +420,20 @@ function openProfile(id,mine){
   profId=id;
   if(wallUnsub){try{wallUnsub()}catch(e){}wallUnsub=null}
   $('#wlist').innerHTML='<p class="mute">Loading comments…</p>';
-  wallUnsub=db.collection('walls/'+id+'/m').orderBy('t','desc').limit(50).onSnapshot(s=>{
-    const ws=s.docs.filter(d=>d.data()&&!isBlocked(d.data().by));
-    $('#wlist').innerHTML=ws.length?ws.map(d=>{const w=d.data();const canDel=w.by===uid||id===uid;return `<div class="wallp"><button class="ghost" style="min-height:0;padding:0;border:0;background:none;font-weight:700;color:var(--pink)" data-prof="${esc(w.by)}">${esc(nm(w.by))}</button> <span class="mute">${esc(ago(w.t))}</span>${canDel?`<button class="lnk" data-wdel="${esc(d.id)}">Remove</button>`:''}${w.by!==uid?`<button class="lnk" data-wrep="${esc(d.id)}">Report</button>`:''}<div>${esc(w.text)}</div></div>`}).join(''):'<p class="mute">No comments yet. Be the first.</p>';
-  },()=>{$('#wlist').innerHTML='<p class="mute">Comments could not load.</p>'});
+  wallDocs=null;
+  wallUnsub=db.collection('walls/'+id+'/m').orderBy('t','desc').limit(50).onSnapshot(s=>{wallDocs=s.docs;drawWall()},()=>{$('#wlist').innerHTML='<p class="mute">Comments could not load.</p>'});
   if(!mine)show('prof');
 }
+let wallDocs=null;
+function drawWall(){if(!wallDocs)return;const id=profId;
+    const ws=wallDocs.filter(d=>d.data()&&!isBlocked(d.data().by));
+    $('#wlist').innerHTML=ws.length?ws.map(d=>{const w=d.data();const canDel=w.by===uid||id===uid;return `<div class="wallp"><button class="ghost" style="min-height:0;padding:0;border:0;background:none;font-weight:700;color:var(--pink)" data-prof="${esc(w.by)}">${esc(nm(w.by))}</button> <span class="mute">${esc(ago(w.t))}</span>${canDel?`<button class="lnk" data-wdel="${esc(d.id)}">Remove</button>`:''}${w.by!==uid?`<button class="lnk" data-wrep="${esc(d.id)}">Report</button>`:''}<div>${esc(w.text)}</div></div>`}).join(''):'<p class="mute">No comments yet. Be the first.</p>';
+}
 function renderProfile(){
-  const id=profId,p=P[id];if(!p){$('#pbody').innerHTML='<div class="empty">Profile not found.</div>';return}
+  const id=profId,p=P[id];if(!p){want(id);$('#pbody').innerHTML=`<div class="empty">${pAt[id]&&!pWant.has(id)&&!pBusy.has(id)?'Profile not found.':'Loading profile…'}</div>`;return}
   const c=COLORS.includes(p.color)?p.color:COLORS[0];
   const isMe=id===uid,isFriend=contacts().some(x=>x.id===id),inR=reqIn().find(x=>x.id===id),outR=reqOut().some(x=>x.id===id);
-  const top=(p.top||[]).filter(x=>P[x]).slice(0,8);
+  const top=(p.top||[]).filter(x=>!isBlocked(x)).slice(0,8);
   $('#pbody').innerHTML=`
     <div class="banner" style="background:${c}"></div>
     <div class="phead">${av(id,112)}</div>
@@ -510,9 +523,10 @@ async function saveGroup(g,members){try{await db.doc('groups/'+g.id).set({...g,m
 
 async function addByPin(pin){
   pin=pin.trim().toUpperCase();
-  const hit=Object.entries(P).find(([,p])=>p&&p.pin===pin);
-  if(!hit){toast('No one has that PIN yet.');return}
-  const id=hit[0];
+  if(!/^[0-9A-F]{8}$/.test(pin)){toast('A PIN is 8 letters and numbers.');return}
+  let id=null;try{const s=await db.doc('pins/'+pin).get();id=s.exists&&s.data().uid}catch(e){}
+  if(!id){toast('No one has that PIN yet.');return}
+  if(id!==uid){want(id);await new Promise(r=>setTimeout(r,400))}
   if(id===uid){toast("That's your own PIN.");return}
   await addContact(id);
 }
@@ -667,6 +681,9 @@ $('#eform').addEventListener('submit',async e=>{e.preventDefault();
   $('#esave').disabled=false});
 
 /* ===== FIREBASE SETTINGS: paste yours here (see setup steps) ===== */
+/* ===== APP CHECK: paste your reCAPTCHA v3 site key here ===== */
+const RECAPTCHA_SITE_KEY="PASTE_RECAPTCHA_SITE_KEY";
+/* ============================================================== */
 const firebaseConfig={
   apiKey:"AIzaSyCBfIPiiO7srSj_XqsN3ffSBm3sxlxcPnk",
   authDomain:"pinspace-3d98f.firebaseapp.com",
@@ -680,15 +697,15 @@ function start(){
   db.doc('private/'+uid).onSnapshot(s=>{const d=s.exists&&s.data();blocked=new Set((d&&Array.isArray(d.blocked))?d.blocked:[]);if(joined&&view!=='edit')render();if(view==='chat')drawMsgs()},()=>{});
   const boot=$('#boot');boot.textContent='Loading PinSpace…';
   const timer=setTimeout(()=>{boot.textContent='Still connecting… check your internet and refresh.'},10000);
-  db.collection('profiles').onSnapshot(s=>{
+  db.doc('profiles/'+uid).onSnapshot(s=>{
     clearTimeout(timer);
-    const np={};s.docs.forEach(d=>{const p=d.data();if(p)np[d.id]=p});P=np;
+    if(s.exists)P[uid]=s.data();else delete P[uid];
     if(!me()&&!(s.metadata&&s.metadata.fromCache)&&view!=='edit'){boot.classList.add('hide');openEdit(true);return}
     if(me()&&!pinChecked){pinChecked=true;claimPin(me().pin).then(p=>{if(p!==me().pin)db.doc('profiles/'+uid).set({...me(),pin:p})}).catch(()=>{})}
     if(me()&&!joined){joined=true;boot.classList.add('hide');show('chats');return}
     if(view!=='edit')render();
   },()=>{clearTimeout(timer);boot.textContent='PinSpace could not load. Check the Firestore rules were published.'});
-  db.collection('rooms/_dir/list').onSnapshot(s=>{rooms=s.docs.map(d=>d.data()).filter(r=>r&&r.id&&r.name);if(view==='rooms')render()},()=>{});
+  db.collection('rooms/_dir/list').orderBy('t','desc').limit(100).onSnapshot(s=>{rooms=s.docs.map(d=>d.data()).filter(r=>r&&r.id&&r.name);if(view==='rooms')render()},()=>{});
   db.collection('groups').where('members','array-contains',uid).onSnapshot(s=>{groups=s.docs.map(d=>d.data()).filter(g=>g&&g.id);subGroups();if(view==='chats'||view==='gm')render();if(cur&&cur.type==='group'){const g=groups.find(x=>x.id===cur.gid);if(g){cur.sub=g.members.map(m=>m===uid?'You':nm(m)).join(', ');subLine()}}},()=>{});
   db.collection('adds').where('ids','array-contains',uid).onSnapshot(s=>{adds=s.docs.map(d=>d.data()).filter(Boolean);subPairs();if(view!=='edit'&&view!=='chat')render()},()=>{});
 }
@@ -697,6 +714,7 @@ function start(){
   if(!window.firebase){boot.textContent='Could not load Firebase. Check your internet and refresh.';return}
   if(firebaseConfig.apiKey.startsWith('PASTE')){boot.textContent='Almost there: paste your Firebase settings into firebaseConfig in this file.';return}
   firebase.initializeApp(firebaseConfig);
+  if(!RECAPTCHA_SITE_KEY.startsWith('PASTE')&&firebase.appCheck){try{firebase.appCheck().activate(RECAPTCHA_SITE_KEY,true)}catch(e){}}
   db=firebase.firestore();
   let started=false;
   firebase.auth().onAuthStateChanged(u=>{
