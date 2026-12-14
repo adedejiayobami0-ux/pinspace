@@ -195,7 +195,7 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
 <section id="v-edit" class="view hide">
   <div class="wrap">
     <h2 id="edith" style="font-size:30px">Make your space</h2>
-    <p class="mute" id="editsub">Pick a name and a status. You'll get your own PIN.</p>
+    <p class="mute" id="editsub">Pick a name and a status. You'll get your own PIN. No email or password needed: your account lives in this browser, so use the same phone or laptop to come back.</p>
     <form id="eform">
       <label for="ename">Display name</label>
       <input id="ename" maxlength="30" required>
@@ -503,8 +503,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.top){toggleTop(t.dataset.top);return}
   if(t.dataset.c){editColor=t.dataset.c;drawSwatches();return}
   if(t.id==='editbtn'){openEdit(false);return}
-  if(t.id==='logout'){firebase.auth().signOut().then(()=>location.reload());return}
-  if(t.id==='signin'){signIn();return}
+  if(t.id==='logout'){if(!t.dataset.arm){t.dataset.arm=1;t.textContent='Tap again: this deletes your access to this account';return}firebase.auth().signOut().then(()=>location.reload());return}
   if(t.id==='ecancel'){show('me');return}
   if(t.id==='cback'){show(cur&&cur.type==='room'?'rooms':'chats');return}
   if(t.id==='pingbtn'){send('ping','');buzz();return}
@@ -546,8 +545,6 @@ const firebaseConfig={
   appId:"PASTE_APP_ID"
 };
 /* ================================================================== */
-function signIn(){const p=new firebase.auth.GoogleAuthProvider();
-  firebase.auth().signInWithPopup(p).catch(e=>{if(e&&/popup/.test(e.code||''))firebase.auth().signInWithRedirect(p);else toast('Sign-in failed. Try again.')})}
 function start(){
   const boot=$('#boot');boot.textContent='Loading PinSpace…';
   const timer=setTimeout(()=>{boot.textContent='Still connecting… check your internet and refresh.'},10000);
@@ -570,8 +567,8 @@ function start(){
   let started=false;
   firebase.auth().onAuthStateChanged(u=>{
     if(u){uid=u.uid;if(!started){started=true;start()}return}
-    boot.classList.remove('hide');
-    boot.innerHTML='<div class="logo" style="font-size:40px;color:var(--blue)">Pin<b>Space</b></div><p>Chat, ping and gist with your people.</p><button id="signin">Sign in with Google</button>';
+    boot.textContent='Getting you in…';
+    firebase.auth().signInAnonymously().catch(()=>{boot.textContent='Could not sign you in. Check that Anonymous sign-in is turned on in Firebase, then refresh.'});
   });
 })();
 }
