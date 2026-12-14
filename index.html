@@ -190,6 +190,11 @@ main{flex:1;overflow-y:auto;position:relative}
 .top8{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .top8 button{background:none;color:var(--ink);padding:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:400;font-size:13px}
 .song{font-weight:700}
+.npcard{display:flex;gap:12px;align-items:center;margin-top:10px;padding:10px;border-radius:14px;background:var(--card);max-width:420px}
+.npcard img{width:56px;height:56px;border-radius:8px;object-fit:cover;flex:none}
+.npl{font-size:12px;font-weight:700;color:var(--pink);display:flex;align-items:center;gap:6px}
+.eq{width:10px;height:10px;border-radius:50%;background:var(--pink);animation:pulse 1s infinite alternate}
+@keyframes pulse{from{opacity:.3}to{opacity:1}}
 .wallp{padding:10px 0;border-bottom:1px solid var(--line)}
 .wallp:last-child{border:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
@@ -231,6 +236,9 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
       <input id="estatus" class="hide" maxlength="80" placeholder="Type your status" style="margin-top:8px">
       <label for="esong">Now playing</label>
       <input id="esong" maxlength="80" placeholder="Song – Artist">
+      <label for="elfm">Show what I'm playing on Spotify or Apple Music</label>
+      <input id="elfm" maxlength="40" placeholder="Your Last.fm username" autocapitalize="off" autocomplete="off">
+      <p class="note" style="margin-top:6px">Link Spotify or Apple Music to a free Last.fm account, then add your username here. PinSpace will show your song live.</p>
       <label for="eabout">About me</label>
       <textarea id="eabout" rows="3" maxlength="400"></textarea>
       <label>Profile colour</label>
@@ -381,6 +389,35 @@ function openProfile(id,mine){
   },()=>{$('#wlist').innerHTML='<p class="mute">Comments could not load.</p>'});
   if(!mine)show('prof');
 }
+/* ===== LAST.FM: paste your API key here (last.fm/api/account/create) ===== */
+const LASTFM_KEY="PASTE_LASTFM_KEY";
+/* ======================================================================== */
+const lfmCache={};
+async function lfmNow(user){
+  if(!user||LASTFM_KEY.startsWith('PASTE'))return null;
+  const c=lfmCache[user];if(c&&Date.now()-c.at<45000)return c.v;
+  try{
+    const r=await fetch('https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&limit=1&format=json&api_key='+encodeURIComponent(LASTFM_KEY)+'&user='+encodeURIComponent(user));
+    const j=await r.json();const t=j&&j.recenttracks&&j.recenttracks.track&&[].concat(j.recenttracks.track)[0];
+    let v=null;
+    if(t){const img=(t.image||[]).map(i=>i['#text']).filter(Boolean).pop()||'';
+      v={title:String(t.name||''),artist:String((t.artist&&(t.artist['#text']||t.artist.name))||''),live:!!(t['@attr']&&t['@attr'].nowplaying==='true'),img:/^https:\/\//.test(img)?img:'',when:t.date&&+t.date.uts*1000}}
+    lfmCache[user]={at:Date.now(),v};return v;
+  }catch(e){return null}
+}
+async function drawNP(id){
+  const p=P[id];if(!p||!p.lastfm)return;
+  const v=await lfmNow(p.lastfm);if(!v||profId!==id)return;
+  const el=$('#np');if(!el)return;
+  el.innerHTML=`<div class="npcard">${v.img?`<img src="${esc(v.img)}" alt="">`:''}<div><div class="npl">${v.live?'<span class="eq"></span>Now playing':'Last played'}</div><div class="song">${esc(v.title)}</div><div class="mute">${esc(v.artist)}</div></div></div>`;
+}
+let lfmTimer=null;
+async function syncMySong(){
+  const m=me();if(!m||!m.lastfm)return;
+  const v=await lfmNow(m.lastfm);if(!v||!v.live)return;
+  const song=(v.title+' – '+v.artist).slice(0,80);
+  if(song!==m.song){try{await db.doc('profiles/'+uid).set({...m,song,su:Date.now()})}catch(e){}}
+}
 function renderProfile(){
   const id=profId,p=P[id];if(!p){$('#pbody').innerHTML='<div class="empty">Profile not found.</div>';return}
   const c=COLORS.includes(p.color)?p.color:COLORS[0];
@@ -394,13 +431,14 @@ function renderProfile(){
       <div class="pin">PIN ${esc(p.pin)}</div>
       <p style="margin:8px 0 0">"${esc(p.status||'Available')}"</p>
       <p class="mute" style="margin:6px 0 0">${[p.mood&&'Mood: '+esc(p.mood),p.country&&'Based in '+esc(p.country),p.here&&'Here for '+esc(p.here).toLowerCase()].filter(Boolean).join(' · ')}</p>
-      ${p.song?`<p class="mute" style="margin:6px 0 0">Now playing: <span class="song" style="color:var(--ink)">${esc(p.song)}</span></p>`:''}
+      <div id="np">${p.song?`<p class="mute" style="margin:6px 0 0">Now playing: <span class="song" style="color:var(--ink)">${esc(p.song)}</span></p>`:''}</div>
     </div>
     <div class="acts">${isMe?`<button id="editbtn">Edit profile</button><button class="ghost" id="logout">Log out</button>`:(isFriend?`<button data-dm="${esc(id)}">Message</button>`:inR?`<button data-accept="${esc(inR.key)}">Accept request</button>`:outR?`<button class="ghost" disabled>Request sent</button>`:`<button data-addid="${esc(id)}">Add contact</button>`)}${!isMe&&isFriend&&me()?`<button class="ghost" data-top="${esc(id)}">${(me().top||[]).includes(id)?'Remove from':'Add to'} my Top 8</button>`:''}</div>
     <div class="box"><h3 style="background:${c}">About me</h3><div class="in">${p.about?esc(p.about).replace(/\n/g,'<br>'):'<span class="mute">Nothing here yet.</span>'}</div></div>
     <div class="box"><h3 style="background:${c}">${esc(p.name)}'s Top ${top.length||8}</h3><div class="in">${top.length?`<div class="top8">${top.map(f=>`<button data-prof="${esc(f)}">${av(f,64)}<span>${esc(nm(f))}</span></button>`).join('')}</div>`:'<span class="mute">No Top 8 picked yet.</span>'}</div></div>`;
   $('#wallh').textContent=(isMe?'Your':p.name+"'s")+' comments';
   $('#wallh').style.background=c;
+  drawNP(id);
 }
 
 let tyUnsub=null,rcUnsub=null,tyTimer=null,typers={},rc={d:0,r:0},lastTy=0;const rcSent={};
@@ -503,7 +541,7 @@ function openEdit(first){
   $('#editsub').classList.toggle('hide',!first);
   $('#ecancel').classList.toggle('hide',!!first);
   $('#emood').value=m.mood||'';$('#ecountry').value=m.country||'';$('#ehere').value=m.here||'';
-  $('#ename').value=m.name||'';{const st=m.status||'Available',known=STATUSES.includes(st);$('#estatussel').value=known?st:'__own';$('#estatus').value=known?'':st;$('#estatus').classList.toggle('hide',known)}$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
+  $('#elfm').value=m.lastfm||'';$('#ename').value=m.name||'';{const st=m.status||'Available',known=STATUSES.includes(st);$('#estatussel').value=known?st:'__own';$('#estatus').value=known?'':st;$('#estatus').classList.toggle('hide',known)}$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
   editColor=m.color||COLORS[0];editPic=null;$('#epic').value='';
   drawSwatches();show('edit');
 }
@@ -574,7 +612,7 @@ $('#epic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
   img.onerror=()=>toast('That image could not be read.');img.src=url});
 $('#eform').addEventListener('submit',async e=>{e.preventDefault();
   const old=me()||{};const status=($('#estatussel').value==='__own'?$('#estatus').value.trim():$('#estatussel').value)||'Available',song=$('#esong').value.trim();
-  const p={...old,id:uid,mood:$('#emood').value,country:$('#ecountry').value,here:$('#ehere').value,name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
+  const p={...old,id:uid,mood:$('#emood').value,country:$('#ecountry').value,here:$('#ehere').value,lastfm:$('#elfm').value.trim().replace(/[^A-Za-z0-9_-]/g,'').slice(0,40),name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
     pin:old.pin||Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(),
     top:old.top||[],su:(status!==(old.status||'')||song!==(old.song||'')||!old.su)?Date.now():old.su};
   if(editPic)p.pic=editPic;
@@ -594,6 +632,7 @@ const firebaseConfig={
 };
 /* ================================================================== */
 function start(){
+  clearInterval(lfmTimer);lfmTimer=setInterval(syncMySong,60000);setTimeout(syncMySong,4000);
   const boot=$('#boot');boot.textContent='Loading PinSpace…';
   const timer=setTimeout(()=>{boot.textContent='Still connecting… check your internet and refresh.'},10000);
   db.collection('profiles').onSnapshot(s=>{
