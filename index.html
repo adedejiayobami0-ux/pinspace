@@ -227,7 +227,8 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
       <label for="ehere">Here for</label>
       <select id="ehere"></select>
       <label for="estatus">Status</label>
-      <input id="estatus" maxlength="80" placeholder="Available">
+      <select id="estatussel"></select>
+      <input id="estatus" class="hide" maxlength="80" placeholder="Type your status" style="margin-top:8px">
       <label for="esong">Now playing</label>
       <input id="esong" maxlength="80" placeholder="Song – Artist">
       <label for="eabout">About me</label>
@@ -277,6 +278,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const TOPICS=['Gist & banter','Music','Football & sports','Tech','Business & hustle','Fashion & beauty','Food','Movies & TV','Gaming','Faith','Campus life','Other'];
 const MOODS=['Chillin','Happy','Vibing','Hustling','Busy','Bored','In love','Excited','Sleepy','Stressed'];
 const COUNTRIES=['Nigeria','Ghana','Kenya','South Africa','Cameroon','Uganda','Tanzania','Rwanda','Zimbabwe','Zambia','Senegal',"Côte d'Ivoire",'Ethiopia','Egypt','Morocco','United States','Canada','United Kingdom','Ireland','Germany','France','Netherlands','Italy','Spain','Portugal','Brazil','Jamaica','Trinidad and Tobago','India','United Arab Emirates','Australia','Other'];
+const STATUSES=['Available','Busy','At work','In class','At the gym','Driving','Sleeping','On the move','Watching the match','Battery low','Do not disturb','Out with friends'];
 const HERE=['Making friends','Gist & banter','Music','Football','Networking','Just vibing'];
 let rooms=[];
 const opts=(arr,ph)=>(ph?`<option value="">${ph}</option>`:'')+arr.map(x=>`<option>${esc(x)}</option>`).join('');
@@ -501,7 +503,7 @@ function openEdit(first){
   $('#editsub').classList.toggle('hide',!first);
   $('#ecancel').classList.toggle('hide',!!first);
   $('#emood').value=m.mood||'';$('#ecountry').value=m.country||'';$('#ehere').value=m.here||'';
-  $('#ename').value=m.name||'';$('#estatus').value=m.status||'';$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
+  $('#ename').value=m.name||'';{const st=m.status||'Available',known=STATUSES.includes(st);$('#estatussel').value=known?st:'__own';$('#estatus').value=known?'':st;$('#estatus').classList.toggle('hide',known)}$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
   editColor=m.color||COLORS[0];editPic=null;$('#epic').value='';
   drawSwatches();show('edit');
 }
@@ -544,6 +546,8 @@ document.addEventListener('click',e=>{
 });
 $('#rtopic').innerHTML=opts(TOPICS,'All topics');$('#rtopicnew').innerHTML=opts(TOPICS,'Pick a topic');
 $('#emood').innerHTML=opts(MOODS,'Pick a mood');$('#ecountry').innerHTML=opts(COUNTRIES,'Pick a country');$('#ehere').innerHTML=opts(HERE,'Pick one');
+$('#estatussel').innerHTML=opts(STATUSES)+'<option value="__own">Write my own…</option>';
+$('#estatussel').addEventListener('change',()=>{const own=$('#estatussel').value==='__own';$('#estatus').classList.toggle('hide',!own);if(own)$('#estatus').focus()});
 $('#rtopic').addEventListener('change',()=>renderRooms());
 $('#rform').addEventListener('submit',async e=>{e.preventDefault();
   const name=$('#rname').value.trim().slice(0,40),topic=$('#rtopicnew').value;if(!name)return;if(!topic){toast('Pick a topic.');return}
@@ -569,7 +573,7 @@ $('#epic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
     x.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,s,s);editPic=cv.toDataURL('image/jpeg',.75);URL.revokeObjectURL(url);toast('Picture ready. Tap Save.')};
   img.onerror=()=>toast('That image could not be read.');img.src=url});
 $('#eform').addEventListener('submit',async e=>{e.preventDefault();
-  const old=me()||{};const status=$('#estatus').value.trim(),song=$('#esong').value.trim();
+  const old=me()||{};const status=($('#estatussel').value==='__own'?$('#estatus').value.trim():$('#estatussel').value)||'Available',song=$('#esong').value.trim();
   const p={...old,id:uid,mood:$('#emood').value,country:$('#ecountry').value,here:$('#ehere').value,name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
     pin:old.pin||Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(),
     top:old.top||[],su:(status!==(old.status||'')||song!==(old.song||'')||!old.su)?Date.now():old.su};
