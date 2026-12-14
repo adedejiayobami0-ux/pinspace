@@ -17,7 +17,8 @@ button,input,textarea{font:inherit;font-size:16px;color:inherit}
 button{cursor:pointer;min-height:44px;border:0;border-radius:12px;padding:0 16px;background:var(--blue);color:#fff;font-weight:700}
 button.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 button.pink{background:var(--pink)}
-input,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+select,input,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+select{appearance:auto}
 :focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .hide{display:none!important}
 .mute{color:var(--mute);font-size:14px}
@@ -103,8 +104,28 @@ main{flex:1;overflow-y:auto;position:relative}
 <!-- ROOMS -->
 <section id="v-rooms" class="view hide">
   <div class="wrap">
-    <div class="hero"><div><h2>Chat rooms</h2><p class="mute" style="margin:6px 0 0">Jump in and gist with everyone on PinSpace.</p></div></div>
+    <div class="hero"><div style="flex:1"><h2>Chat rooms</h2><p class="mute" style="margin:6px 0 0">Public rooms anyone on PinSpace can join. Start your own.</p></div></div>
+    <div class="row" style="margin-top:14px">
+      <select id="rtopic" aria-label="Filter rooms by topic"><option value="">All topics</option></select>
+      <button id="newroom" style="flex:none">Start a room</button>
+    </div>
     <div id="rlist" class="list"></div>
+  </div>
+</section>
+
+<section id="v-newroom" class="view hide">
+  <div class="wrap">
+    <h2 style="font-size:30px">Start a room</h2>
+    <p class="mute">Anyone on PinSpace will be able to find it and join in.</p>
+    <form id="rform">
+      <label for="rname">Room name</label>
+      <input id="rname" maxlength="40" required placeholder="Seattle Naija Link-up">
+      <label for="rtopicnew">Topic</label>
+      <select id="rtopicnew" required></select>
+      <label for="rdesc">What's it about?</label>
+      <input id="rdesc" maxlength="90" placeholder="Short description">
+      <div class="acts"><button id="rsave">Create room</button><button type="button" class="ghost" id="rcancel">Cancel</button></div>
+    </form>
   </div>
 </section>
 
@@ -199,6 +220,12 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
     <form id="eform">
       <label for="ename">Display name</label>
       <input id="ename" maxlength="30" required>
+      <label for="emood">Mood</label>
+      <select id="emood"></select>
+      <label for="ecountry">Where are you based?</label>
+      <select id="ecountry"></select>
+      <label for="ehere">Here for</label>
+      <select id="ehere"></select>
       <label for="estatus">Status</label>
       <input id="estatus" maxlength="80" placeholder="Available">
       <label for="esong">Now playing</label>
@@ -247,13 +274,12 @@ nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--pink)}
 {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ROOMS=[
-  {id:'naija-gist',name:'Naija Gist',d:'Gist, banter and everything in between'},
-  {id:'football',name:'Football Talk',d:'Matchday chat, transfers, hot takes'},
-  {id:'music',name:'Music Corner',d:'Share what you are playing'},
-  {id:'late-night',name:'Late Night Vibes',d:'For the night owls'},
-  {id:'throwback',name:'Throwback Lounge',d:'Nokia, Blackberry, 2go days'}
-];
+const TOPICS=['Gist & banter','Music','Football & sports','Tech','Business & hustle','Fashion & beauty','Food','Movies & TV','Gaming','Faith','Campus life','Other'];
+const MOODS=['Chillin','Happy','Vibing','Hustling','Busy','Bored','In love','Excited','Sleepy','Stressed'];
+const COUNTRIES=['Nigeria','Ghana','Kenya','South Africa','Cameroon','Uganda','Tanzania','Rwanda','Zimbabwe','Zambia','Senegal',"Côte d'Ivoire",'Ethiopia','Egypt','Morocco','United States','Canada','United Kingdom','Ireland','Germany','France','Netherlands','Italy','Spain','Portugal','Brazil','Jamaica','Trinidad and Tobago','India','United Arab Emirates','Australia','Other'];
+const HERE=['Making friends','Gist & banter','Music','Football','Networking','Just vibing'];
+let rooms=[];
+const opts=(arr,ph)=>(ph?`<option value="">${ph}</option>`:'')+arr.map(x=>`<option>${esc(x)}</option>`).join('');
 const COLORS=['#2346d8','#ff2e88','#13a36b','#ff7a00','#7b2cff','#121528'];
 const EMO=['😀','😂','🤣','😊','😍','😘','😎','🤔','😏','😴','😭','😡','😱','🥳','🙄','😅','👍','👎','👏','🙏','💪','🔥','💯','❤️','💔','🎉','⚽','🎶','☕','🍕','😇','👀'];
 let groups=[];const groupSubs={},lastG={};
@@ -281,10 +307,10 @@ const bigEmo=t=>t&&t.length<=14&&/\p{Extended_Pictographic}/u.test(t)&&t.replace
 function show(v){
   view=v;
   document.querySelectorAll('.view').forEach(s=>s.classList.add('hide'));
-  const map={chats:'#v-chats',rooms:'#v-rooms',updates:'#v-updates',me:'#v-prof',prof:'#v-prof',chat:'#v-chat',edit:'#v-edit',group:'#v-group',gm:'#v-gm'};
+  const map={chats:'#v-chats',rooms:'#v-rooms',updates:'#v-updates',me:'#v-prof',prof:'#v-prof',chat:'#v-chat',edit:'#v-edit',group:'#v-group',gm:'#v-gm',newroom:'#v-newroom'};
   $(map[v]).classList.remove('hide');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='prof'&&false)));
-  $('#nav').classList.toggle('hide',v==='chat'||v==='edit'||v==='group'||v==='gm'||!joined);
+  $('#nav').classList.toggle('hide',v==='chat'||v==='edit'||v==='group'||v==='gm'||v==='newroom'||!joined);
   $('#emo').classList.add('hide');
   if(v!=='chat'&&cur){stopChat();cur=null}
   if(v==='me')openProfile(uid,true);
@@ -333,11 +359,14 @@ function subGroups(){
   }
 }
 function renderRooms(){
-  $('#rlist').innerHTML=ROOMS.map(r=>`<button class="item" data-room="${r.id}"><span class="av" style="width:48px;height:48px;font-size:18px;background:var(--pink)">${esc(r.name.split(' ').map(w=>w[0]).join(''))}</span><span class="t"><span class="n">${esc(r.name)}</span><span class="s">${esc(r.d)}</span></span></button>`).join('');
+  const f=$('#rtopic').value;
+  const rs=rooms.filter(r=>!f||r.topic===f).sort((a,b)=>(b.t||0)-(a.t||0));
+  $('#rlist').innerHTML=rs.length?rs.map(r=>`<button class="item" data-room="${esc(r.id)}"><span class="av" style="width:48px;height:48px;font-size:18px;background:var(--pink)">${esc((r.name||'R').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span><span class="t"><span class="n">${esc(r.name)}</span><span class="s">${esc(r.topic)}${r.d?' · '+esc(r.d):''}</span></span></button>`).join('')
+    :`<div class="empty">${f?'No rooms on this topic yet.':'No rooms yet.'} Tap "Start a room" to open the first one.</div>`;
 }
 function renderUpdates(){
   const ps=Object.entries(P).filter(([,p])=>p&&p.su).sort((a,b)=>b[1].su-a[1].su).slice(0,40);
-  $('#ulist').innerHTML=ps.length?ps.map(([id,p])=>`<button class="item" data-prof="${esc(id)}">${av(id,48)}<span class="t"><span class="n">${esc(p.name)}</span><span class="s">${esc(p.status||'Available')}</span>${p.song?`<span class="s">Now playing: ${esc(p.song)}</span>`:''}</span><span class="mute">${esc(ago(p.su))}</span></button>`).join('')
+  $('#ulist').innerHTML=ps.length?ps.map(([id,p])=>`<button class="item" data-prof="${esc(id)}">${av(id,48)}<span class="t"><span class="n">${esc(p.name)}</span><span class="s">${esc(p.status||'Available')}${p.mood?' · Mood: '+esc(p.mood):''}</span>${p.song?`<span class="s">Now playing: ${esc(p.song)}</span>`:''}</span><span class="mute">${esc(ago(p.su))}</span></button>`).join('')
     :`<div class="empty">No updates yet.</div>`;
 }
 
@@ -362,6 +391,7 @@ function renderProfile(){
       <h1 class="pname">${esc(p.name)}</h1>
       <div class="pin">PIN ${esc(p.pin)}</div>
       <p style="margin:8px 0 0">"${esc(p.status||'Available')}"</p>
+      <p class="mute" style="margin:6px 0 0">${[p.mood&&'Mood: '+esc(p.mood),p.country&&'Based in '+esc(p.country),p.here&&'Here for '+esc(p.here).toLowerCase()].filter(Boolean).join(' · ')}</p>
       ${p.song?`<p class="mute" style="margin:6px 0 0">Now playing: <span class="song" style="color:var(--ink)">${esc(p.song)}</span></p>`:''}
     </div>
     <div class="acts">${isMe?`<button id="editbtn">Edit profile</button><button class="ghost" id="logout">Log out</button>`:(isFriend?`<button data-dm="${esc(id)}">Message</button>`:inR?`<button data-accept="${esc(inR.key)}">Accept request</button>`:outR?`<button class="ghost" disabled>Request sent</button>`:`<button data-addid="${esc(id)}">Add contact</button>`)}${!isMe&&isFriend&&me()?`<button class="ghost" data-top="${esc(id)}">${(me().top||[]).includes(id)?'Remove from':'Add to'} my Top 8</button>`:''}</div>
@@ -470,6 +500,7 @@ function openEdit(first){
   $('#edith').textContent=first?'Make your space':'Edit profile';
   $('#editsub').classList.toggle('hide',!first);
   $('#ecancel').classList.toggle('hide',!!first);
+  $('#emood').value=m.mood||'';$('#ecountry').value=m.country||'';$('#ehere').value=m.here||'';
   $('#ename').value=m.name||'';$('#estatus').value=m.status||'';$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
   editColor=m.color||COLORS[0];editPic=null;$('#epic').value='';
   drawSwatches();show('edit');
@@ -484,7 +515,9 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.closest('nav')){show(t.dataset.v);return}
   if(t.dataset.dm){openDM(t.dataset.dm);return}
-  if(t.dataset.room){const r=ROOMS.find(x=>x.id===t.dataset.room);openChat({type:'room',title:r.name,path:'rooms/'+r.id+'/m'});return}
+  if(t.dataset.room){const r=rooms.find(x=>x.id===t.dataset.room);if(r)openChat({type:'room',title:r.name,sub:r.topic,path:'rooms/'+r.id+'/m'});return}
+  if(t.id==='newroom'){$('#rname').value='';$('#rdesc').value='';$('#rtopicnew').value='';show('newroom');return}
+  if(t.id==='rcancel'){show('rooms');return}
   if(t.dataset.prof){if(t.dataset.prof===uid)show('me');else openProfile(t.dataset.prof);return}
   if(t.dataset.addid){addContact(t.dataset.addid);return}
   if(t.dataset.accept){accept(t.dataset.accept);return}
@@ -509,6 +542,15 @@ document.addEventListener('click',e=>{
   if(t.id==='pingbtn'){send('ping','');buzz();return}
   if(t.id==='pinchip'){const p=me()&&me().pin;if(p){navigator.clipboard.writeText(p).then(()=>toast('PIN copied: '+p),()=>toast('Your PIN is '+p))}return}
 });
+$('#rtopic').innerHTML=opts(TOPICS,'All topics');$('#rtopicnew').innerHTML=opts(TOPICS,'Pick a topic');
+$('#emood').innerHTML=opts(MOODS,'Pick a mood');$('#ecountry').innerHTML=opts(COUNTRIES,'Pick a country');$('#ehere').innerHTML=opts(HERE,'Pick one');
+$('#rtopic').addEventListener('change',()=>renderRooms());
+$('#rform').addEventListener('submit',async e=>{e.preventDefault();
+  const name=$('#rname').value.trim().slice(0,40),topic=$('#rtopicnew').value;if(!name)return;if(!topic){toast('Pick a topic.');return}
+  const r={id:rid(),name,topic,d:$('#rdesc').value.trim().slice(0,90),by:uid,t:Date.now()};
+  $('#rsave').disabled=true;
+  try{await db.doc('rooms/_dir/list/'+r.id).set(r);rooms.push(r);openChat({type:'room',title:r.name,sub:r.topic,path:'rooms/'+r.id+'/m'})}catch(err){toast('Could not create the room.')}
+  $('#rsave').disabled=false});
 $('#emo').innerHTML=EMO.map(e=>`<button type="button" data-e="${e}" aria-label="${e}">${e}</button>`).join('');
 $('#gform').addEventListener('submit',async e=>{e.preventDefault();
   const name=$('#gname').value.trim().slice(0,40);const ids=[...document.querySelectorAll('#gpick input:checked')].map(x=>x.value);
@@ -528,7 +570,7 @@ $('#epic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
   img.onerror=()=>toast('That image could not be read.');img.src=url});
 $('#eform').addEventListener('submit',async e=>{e.preventDefault();
   const old=me()||{};const status=$('#estatus').value.trim(),song=$('#esong').value.trim();
-  const p={...old,id:uid,name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
+  const p={...old,id:uid,mood:$('#emood').value,country:$('#ecountry').value,here:$('#ehere').value,name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
     pin:old.pin||Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(),
     top:old.top||[],su:(status!==(old.status||'')||song!==(old.song||'')||!old.su)?Date.now():old.su};
   if(editPic)p.pic=editPic;
@@ -557,6 +599,7 @@ function start(){
     if(me()&&!joined){joined=true;boot.classList.add('hide');show('chats');return}
     if(view!=='edit')render();
   },()=>{clearTimeout(timer);boot.textContent='PinSpace could not load. Check the Firestore rules were published.'});
+  db.collection('rooms/_dir/list').onSnapshot(s=>{rooms=s.docs.map(d=>d.data()).filter(r=>r&&r.id&&r.name);if(view==='rooms')render()},()=>{});
   db.collection('groups').where('members','array-contains',uid).onSnapshot(s=>{groups=s.docs.map(d=>d.data()).filter(g=>g&&g.id);subGroups();if(view==='chats'||view==='gm')render();if(cur&&cur.type==='group'){const g=groups.find(x=>x.id===cur.gid);if(g){cur.sub=g.members.map(m=>m===uid?'You':nm(m)).join(', ');subLine()}}},()=>{});
   db.collection('adds').where('ids','array-contains',uid).onSnapshot(s=>{adds=s.docs.map(d=>d.data()).filter(Boolean);subPairs();if(view!=='edit'&&view!=='chat')render()},()=>{});
 }
