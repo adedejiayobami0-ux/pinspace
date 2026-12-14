@@ -167,6 +167,7 @@ main{flex:1;overflow-y:auto;position:relative}
     <button class="back" id="cback" aria-label="Back">‹</button>
     <div class="tt"><h3 id="ctitle"></h3><div id="csub"></div></div>
     <button class="ghost hide" id="peoplebtn">People</button>
+    <button class="ghost hide" id="roomrep">Report</button>
     <button class="pink" id="pingbtn">PING!!!</button>
   </div>
   <div id="msgs"></div>
@@ -192,6 +193,15 @@ main{flex:1;overflow-y:auto;position:relative}
 .song{font-weight:700}
 .wallp{padding:10px 0;border-bottom:1px solid var(--line)}
 .wallp:last-child{border:0}
+.wallp .lnk{background:none;border:0;padding:0 6px;min-height:32px;color:var(--mute);font-size:13px;font-weight:400}
+.rulesbox{margin-top:18px;padding:14px;border-radius:14px;background:var(--card);border:2px solid var(--blue)}
+.rulesbox ul{margin:8px 0;padding-left:20px;font-size:14px}
+.rulesbox li{margin:4px 0}
+.sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:8;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:85dvh;overflow:auto}
+.sheet h3{font-size:20px;margin-bottom:6px}
+.sheet .acts button{flex:1}
+.blocked{padding:14px;border-radius:14px;background:var(--card);margin-top:14px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 </style>
 <section id="v-prof" class="view hide">
@@ -237,6 +247,11 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
       <div class="swatches" id="eswatch"></div>
       <label for="epic">Display picture</label>
       <input id="epic" type="file" accept="image/*">
+      <div id="eagree" class="rulesbox">
+        <b>PinSpace community guidelines</b>
+        <ul id="rulelist"></ul>
+        <label class="pick" style="border:0;min-height:44px"><input type="checkbox" id="eagreebox"> I agree to be respectful and follow these guidelines</label>
+      </div>
       <div class="acts"><button id="esave">Save</button><button type="button" class="ghost" id="ecancel">Cancel</button></div>
     </form>
   </div>
@@ -266,6 +281,21 @@ nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--pink)}
   <button data-v="updates">Updates</button>
   <button data-v="me">Me</button>
 </nav>
+<div id="sheet" class="sheetbg hide">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheeth">
+    <div id="sheetacts"></div>
+    <form id="repform" class="hide">
+      <h3 id="sheeth">Report</h3>
+      <p class="mute" id="repwhat" style="margin:0"></p>
+      <label for="repreason">What's wrong?</label>
+      <select id="repreason" required></select>
+      <label for="repdetails">Anything else we should know? (optional)</label>
+      <textarea id="repdetails" rows="3" maxlength="500"></textarea>
+      <p class="note">Reports are private. The person won't know who reported them.</p>
+      <div class="acts"><button id="repsend">Send report</button><button type="button" class="ghost" data-close="1">Cancel</button></div>
+    </form>
+  </div>
+</div>
 <div id="toast" class="toast hide" role="status"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -275,10 +305,14 @@ nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--pink)}
 {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TOPICS=['Gist & banter','Music','Football & sports','Tech','Business & hustle','Fashion & beauty','Food','Movies & TV','Gaming','Faith','Campus life','Other'];
-const MOODS=['Chillin','Happy','Vibing','Hustling','Busy','Bored','In love','Excited','Sleepy','Stressed'];
+const TOPICS=['Gist & banter','Music','Football & sports','Tech','Business & careers','Fashion & beauty','Food','Movies & TV','Gaming','Faith','Campus life','Other'];
+const MOODS=['Chillin','Happy','Vibing','Focused','Busy','Bored','In love','Excited','Sleepy','Stressed'];
 const COUNTRIES=['Nigeria','Ghana','Kenya','South Africa','Cameroon','Uganda','Tanzania','Rwanda','Zimbabwe','Zambia','Senegal',"Côte d'Ivoire",'Ethiopia','Egypt','Morocco','United States','Canada','United Kingdom','Ireland','Germany','France','Netherlands','Italy','Spain','Portugal','Brazil','Jamaica','Trinidad and Tobago','India','United Arab Emirates','Australia','Other'];
 const STATUSES=['Available','Busy','At work','In class','At the gym','Driving','Sleeping','On the move','Watching the match','Battery low','Do not disturb','Out with friends'];
+const RULES=['Be respectful. No insults, bullying or harassment.','No hate speech about anyone\'s race, tribe, religion, gender, sexuality or disability.','No threats, violence or encouraging harm.','No nudity or sexual content, and nothing involving anyone under 18.','No spam, scams or asking people for money.','Don\'t pretend to be someone else or share other people\'s private info.'];
+const REASONS=['Harassment or bullying','Hate speech','Threats or violence','Sexual content','Spam or scam','Pretending to be someone else','Sharing private info','Something else'];
+let blocked=new Set(),sheetCtx=null,pinChecked=false;
+const isBlocked=id=>blocked.has(id);
 const HERE=['Making friends','Gist & banter','Music','Football','Networking','Just vibing'];
 let rooms=[];
 const opts=(arr,ph)=>(ph?`<option value="">${ph}</option>`:'')+arr.map(x=>`<option>${esc(x)}</option>`).join('');
@@ -300,8 +334,8 @@ function av(id,size){const p=P[id]||{};const st=`width:${size}px;height:${size}p
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.add('hide'),2600)}
 function buzz(){document.body.classList.remove('shake');void document.body.offsetWidth;document.body.classList.add('shake');try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
 function links(){return adds.filter(a=>a.ids&&a.ids.includes(uid)).map(a=>({id:a.ids.find(x=>x!==uid),by:a.by,key:a.key,t:a.t,st:a.status||'accepted',raw:a})).filter(c=>c.id)}
-function contacts(){return links().filter(c=>c.st==='accepted')}
-function reqIn(){return links().filter(c=>c.st==='pending'&&c.by!==uid)}
+function contacts(){return links().filter(c=>c.st==='accepted'&&!isBlocked(c.id))}
+function reqIn(){return links().filter(c=>c.st==='pending'&&c.by!==uid&&!isBlocked(c.id))}
 function reqOut(){return links().filter(c=>c.st==='pending'&&c.by===uid)}
 function myGroups(){return groups.filter(g=>Array.isArray(g.members)&&g.members.includes(uid))}
 const bigEmo=t=>t&&t.length<=14&&/\p{Extended_Pictographic}/u.test(t)&&t.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}️‍\s]/gu,'')==='';
@@ -367,7 +401,7 @@ function renderRooms(){
     :`<div class="empty">${f?'No rooms on this topic yet.':'No rooms yet.'} Tap "Start a room" to open the first one.</div>`;
 }
 function renderUpdates(){
-  const ps=Object.entries(P).filter(([,p])=>p&&p.su).sort((a,b)=>b[1].su-a[1].su).slice(0,40);
+  const ps=Object.entries(P).filter(([id,p])=>p&&p.su&&!isBlocked(id)).sort((a,b)=>b[1].su-a[1].su).slice(0,40);
   $('#ulist').innerHTML=ps.length?ps.map(([id,p])=>`<button class="item" data-prof="${esc(id)}">${av(id,48)}<span class="t"><span class="n">${esc(p.name)}</span><span class="s">${esc(p.status||'Available')}${p.mood?' · Mood: '+esc(p.mood):''}</span>${p.song?`<span class="s">Now playing: ${esc(p.song)}</span>`:''}</span><span class="mute">${esc(ago(p.su))}</span></button>`).join('')
     :`<div class="empty">No updates yet.</div>`;
 }
@@ -377,7 +411,8 @@ function openProfile(id,mine){
   if(wallUnsub){try{wallUnsub()}catch(e){}wallUnsub=null}
   $('#wlist').innerHTML='<p class="mute">Loading comments…</p>';
   wallUnsub=db.collection('walls/'+id+'/m').orderBy('t','desc').limit(50).onSnapshot(s=>{
-    $('#wlist').innerHTML=s.docs.length?s.docs.map(d=>{const w=d.data();return `<div class="wallp"><button class="ghost" style="min-height:0;padding:0;border:0;background:none;font-weight:700;color:var(--pink)" data-prof="${esc(w.by)}">${esc(nm(w.by))}</button> <span class="mute">${esc(ago(w.t))}</span><div>${esc(w.text)}</div></div>`}).join(''):'<p class="mute">No comments yet. Be the first.</p>';
+    const ws=s.docs.filter(d=>d.data()&&!isBlocked(d.data().by));
+    $('#wlist').innerHTML=ws.length?ws.map(d=>{const w=d.data();const canDel=w.by===uid||id===uid;return `<div class="wallp"><button class="ghost" style="min-height:0;padding:0;border:0;background:none;font-weight:700;color:var(--pink)" data-prof="${esc(w.by)}">${esc(nm(w.by))}</button> <span class="mute">${esc(ago(w.t))}</span>${canDel?`<button class="lnk" data-wdel="${esc(d.id)}">Remove</button>`:''}${w.by!==uid?`<button class="lnk" data-wrep="${esc(d.id)}">Report</button>`:''}<div>${esc(w.text)}</div></div>`}).join(''):'<p class="mute">No comments yet. Be the first.</p>';
   },()=>{$('#wlist').innerHTML='<p class="mute">Comments could not load.</p>'});
   if(!mine)show('prof');
 }
@@ -396,7 +431,8 @@ function renderProfile(){
       <p class="mute" style="margin:6px 0 0">${[p.mood&&'Mood: '+esc(p.mood),p.country&&'Based in '+esc(p.country),p.here&&'Here for '+esc(p.here).toLowerCase()].filter(Boolean).join(' · ')}</p>
       ${p.song?`<p class="mute" style="margin:6px 0 0">Now playing: <span class="song" style="color:var(--ink)">${esc(p.song)}</span></p>`:''}
     </div>
-    <div class="acts">${isMe?`<button id="editbtn">Edit profile</button><button class="ghost" id="logout">Log out</button>`:(isFriend?`<button data-dm="${esc(id)}">Message</button>`:inR?`<button data-accept="${esc(inR.key)}">Accept request</button>`:outR?`<button class="ghost" disabled>Request sent</button>`:`<button data-addid="${esc(id)}">Add contact</button>`)}${!isMe&&isFriend&&me()?`<button class="ghost" data-top="${esc(id)}">${(me().top||[]).includes(id)?'Remove from':'Add to'} my Top 8</button>`:''}</div>
+    ${!isMe&&isBlocked(id)?`<div class="blocked">You blocked ${esc(p.name)}. You won't see their messages or comments.<div class="acts"><button class="ghost" data-unblock="${esc(id)}">Unblock</button></div></div>`:''}
+    <div class="acts">${isMe?`<button id="editbtn">Edit profile</button><button class="ghost" id="rulesbtn">Guidelines</button><button class="ghost" id="logout">Log out</button>`:isBlocked(id)?'':(isFriend?`<button data-dm="${esc(id)}">Message</button>`:inR?`<button data-accept="${esc(inR.key)}">Accept request</button>`:outR?`<button class="ghost" disabled>Request sent</button>`:`<button data-addid="${esc(id)}">Add contact</button>`)}${!isMe&&isFriend&&me()?`<button class="ghost" data-top="${esc(id)}">${(me().top||[]).includes(id)?'Remove from':'Add to'} my Top 8</button>`:''}${!isMe&&!isBlocked(id)?`<button class="ghost" data-repuser="${esc(id)}">Report</button><button class="ghost" data-block="${esc(id)}">Block</button>`:''}</div>
     <div class="box"><h3 style="background:${c}">About me</h3><div class="in">${p.about?esc(p.about).replace(/\n/g,'<br>'):'<span class="mute">Nothing here yet.</span>'}</div></div>
     <div class="box"><h3 style="background:${c}">${esc(p.name)}'s Top ${top.length||8}</h3><div class="in">${top.length?`<div class="top8">${top.map(f=>`<button data-prof="${esc(f)}">${av(f,64)}<span>${esc(nm(f))}</span></button>`).join('')}</div>`:'<span class="mute">No Top 8 picked yet.</span>'}</div></div>`;
   $('#wallh').textContent=(isMe?'Your':p.name+"'s")+' comments';
@@ -413,9 +449,10 @@ function subLine(){const c=cur;if(!c)return;
   else{el.textContent=c.sub||'';el.style.color=''}}
 function drawMsgs(){const c=cur;if(!c||!c.ms)return;const ms=c.ms;
   const box=$('#msgs'),atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<80;
-  box.innerHTML=ms.length?ms.map(m=>{const mine=m.by===uid;
+  const vis=ms.filter(m=>!isBlocked(m.by));
+  box.innerHTML=vis.length?vis.map(m=>{const mine=m.by===uid;
     const tick=mine&&c.type==='dm'?(m.t<=rc.r?' · <b class="rr">R</b>':m.t<=rc.d?' · <b>D</b>':' · sent'):'';
-    return `<div class="m${mine?' mine':''}${m.kind==='ping'?' ping':''}${m.kind!=='ping'&&bigEmo(m.text)?' big':''}">${c.type!=='dm'&&!mine?`<button class="by" data-prof="${esc(m.by)}">${esc(nm(m.by))}</button>`:''}${m.kind==='ping'?'PING!!!':esc(m.text)}<span class="ts">${esc(ago(m.t))}${tick}</span></div>`}).join('')
+    return `<div ${mine?'':`data-mid="${esc(m._id)}" title="Tap for options"`} class="m${mine?' mine':''}${m.kind==='ping'?' ping':''}${m.kind!=='ping'&&bigEmo(m.text)?' big':''}">${c.type!=='dm'&&!mine?`<button class="by" data-prof="${esc(m.by)}">${esc(nm(m.by))}</button>`:''}${m.kind==='ping'?'PING!!!':esc(m.text)}<span class="ts">${esc(ago(m.t))}${tick}</span></div>`}).join('')
     :`<p class="mute" style="text-align:center">${c.type==='dm'?'Say hi to '+esc(c.title)+'.':'Nobody has spoken yet. Start the gist.'}</p>`;
   if(atEnd||ms.length<20||c.first){box.scrollTop=box.scrollHeight;c.first=false}}
 function receipt(other,kind,t){const k=other+kind;if(!t||(rcSent[k]||0)>=t)return;rcSent[k]=t;
@@ -428,9 +465,10 @@ function openChat(c){
   subLine();
   $('#pingbtn').classList.toggle('hide',c.type!=='dm');
   $('#peoplebtn').classList.toggle('hide',c.type!=='group');
+  $('#roomrep').classList.toggle('hide',c.type!=='room');
   $('#msgs').innerHTML='<p class="mute" style="text-align:center">Loading…</p>';
   unsub=db.collection(c.path).orderBy('t','desc').limit(80).onSnapshot(s=>{
-    const ms=s.docs.map(d=>d.data()).reverse();c.ms=ms;drawMsgs();
+    const ms=s.docs.map(d=>({...d.data(),_id:d.id})).reverse();c.ms=ms;drawMsgs();
     const lt=ms.length&&ms[ms.length-1].t;
     if(c.type==='dm'&&lt){localSet('seen_'+c.other,lt);const lo=[...ms].reverse().find(m=>m.by!==uid);if(lo&&!document.hidden){receipt(c.other,'d',lo.t);receipt(c.other,'r',lo.t)}}
     if(c.type==='group'&&lt)localSet('gseen_'+c.gid,lt);
@@ -497,11 +535,26 @@ async function toggleTop(id){
   m.top=top;try{await db.doc('profiles/'+uid).set(m)}catch(e){toast('Could not save.')}
 }
 
+async function saveBlocked(){try{await db.doc('private/'+uid).set({blocked:[...blocked]})}catch(e){toast('Could not save. Try again.')}}
+async function block(id){
+  blocked.add(id);await saveBlocked();
+  const l=links().find(c=>c.id===id)||adds.find(a=>a.ids&&a.ids.includes(uid)&&a.ids.includes(id));
+  const key=l&&(l.key||l.raw&&l.raw.key)||pair(uid,id);
+  db.doc('adds/'+key).delete().catch(()=>{});
+  if(me()&&(me().top||[]).includes(id)){const m={...me(),top:me().top.filter(x=>x!==id)};db.doc('profiles/'+uid).set(m).catch(()=>{})}
+  closeSheet();toast(nm(id)+' is blocked.');render();if(view==='chat')drawMsgs();
+}
+async function unblock(id){blocked.delete(id);await saveBlocked();toast(nm(id)+' is unblocked.');render()}
+function openSheet(html){$('#sheetacts').innerHTML=html;$('#sheetacts').classList.remove('hide');$('#repform').classList.add('hide');$('#sheet').classList.remove('hide')}
+function closeSheet(){$('#sheet').classList.add('hide');sheetCtx=null}
+function openReport(ctx){sheetCtx=ctx;$('#repwhat').textContent=ctx.label;$('#repreason').value='';$('#repdetails').value='';
+  $('#sheetacts').classList.add('hide');$('#repform').classList.remove('hide');$('#sheet').classList.remove('hide')}
 function openEdit(first){
   const m=me()||{};
   $('#edith').textContent=first?'Make your space':'Edit profile';
   $('#editsub').classList.toggle('hide',!first);
   $('#ecancel').classList.toggle('hide',!!first);
+  $('#eagree').classList.toggle('hide',!!(m.agreed));$('#eagreebox').checked=false;
   $('#emood').value=m.mood||'';$('#ecountry').value=m.country||'';$('#ehere').value=m.here||'';
   $('#ename').value=m.name||'';{const st=m.status||'Available',known=STATUSES.includes(st);$('#estatussel').value=known?st:'__own';$('#estatus').value=known?'':st;$('#estatus').classList.toggle('hide',known)}$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
   editColor=m.color||COLORS[0];editPic=null;$('#epic').value='';
@@ -517,10 +570,19 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.closest('nav')){show(t.dataset.v);return}
   if(t.dataset.dm){openDM(t.dataset.dm);return}
-  if(t.dataset.room){const r=rooms.find(x=>x.id===t.dataset.room);if(r)openChat({type:'room',title:r.name,sub:r.topic,path:'rooms/'+r.id+'/m'});return}
+  if(t.dataset.room){const r=rooms.find(x=>x.id===t.dataset.room);if(r)openChat({type:'room',rid:r.id,by:r.by,title:r.name,sub:r.topic,path:'rooms/'+r.id+'/m'});return}
   if(t.id==='newroom'){$('#rname').value='';$('#rdesc').value='';$('#rtopicnew').value='';show('newroom');return}
   if(t.id==='rcancel'){show('rooms');return}
   if(t.dataset.prof){if(t.dataset.prof===uid)show('me');else openProfile(t.dataset.prof);return}
+  if(t.dataset.close){closeSheet();return}
+  if(t.dataset.block){block(t.dataset.block);return}
+  if(t.dataset.unblock){unblock(t.dataset.unblock);return}
+  if(t.dataset.repuser){const id=t.dataset.repuser;openReport({kind:'user',target:id,ref:'profiles/'+id,text:'',label:'Reporting '+nm(id)+"'s profile"});return}
+  if(t.dataset.repmsg){const m=(cur&&cur.ms||[]).find(x=>x._id===t.dataset.repmsg);if(m)openReport({kind:'message',target:m.by,ref:cur.path+'/'+m._id,text:String(m.text||'').slice(0,500),label:'Reporting a message from '+nm(m.by)});return}
+  if(t.dataset.wrep){const id=t.dataset.wrep;const el=t.closest('.wallp');openReport({kind:'comment',target:'',ref:'walls/'+profId+'/m/'+id,text:(el&&el.querySelector('div')||{}).textContent||'',label:'Reporting a comment'});return}
+  if(t.dataset.wdel){db.doc('walls/'+profId+'/m/'+t.dataset.wdel).delete().then(()=>toast('Comment removed.'),()=>toast('Could not remove.'));return}
+  if(t.id==='roomrep'&&cur){openReport({kind:'room',target:cur.by||'',ref:'rooms/_dir/list/'+cur.rid,text:cur.title,label:'Reporting the room "'+cur.title+'"'});return}
+  if(t.id==='rulesbtn'){openSheet(`<h3>Community guidelines</h3><ul>${RULES.map(r=>`<li>${esc(r)}</li>`).join('')}</ul><p class="mute">Breaking these can get you removed from PinSpace. See something wrong? Tap Report on a profile, message, comment or room.</p><div class="acts"><button type="button" data-close="1">Got it</button></div>`);return}
   if(t.dataset.addid){addContact(t.dataset.addid);return}
   if(t.dataset.accept){accept(t.dataset.accept);return}
   if(t.dataset.decline){decline(t.dataset.decline);return}
@@ -546,6 +608,8 @@ document.addEventListener('click',e=>{
 });
 $('#rtopic').innerHTML=opts(TOPICS,'All topics');$('#rtopicnew').innerHTML=opts(TOPICS,'Pick a topic');
 $('#emood').innerHTML=opts(MOODS,'Pick a mood');$('#ecountry').innerHTML=opts(COUNTRIES,'Pick a country');$('#ehere').innerHTML=opts(HERE,'Pick one');
+$('#repreason').innerHTML=opts(REASONS,'Pick a reason');
+$('#rulelist').innerHTML=RULES.map(r=>`<li>${esc(r)}</li>`).join('');
 $('#estatussel').innerHTML=opts(STATUSES)+'<option value="__own">Write my own…</option>';
 $('#estatussel').addEventListener('change',()=>{const own=$('#estatussel').value==='__own';$('#estatus').classList.toggle('hide',!own);if(own)$('#estatus').focus()});
 $('#rtopic').addEventListener('change',()=>renderRooms());
@@ -565,6 +629,15 @@ $('#gform').addEventListener('submit',async e=>{e.preventDefault();
   $('#gsave').disabled=false});
 $('#addform').addEventListener('submit',e=>{e.preventDefault();const v=$('#addpin').value;if(v.trim()){addByPin(v);$('#addpin').value=''}});
 $('#ctext').addEventListener('input',()=>{if(!cur||!$('#ctext').value.trim())return;const n=Date.now();if(n-lastTy<3000)return;lastTy=n;db.doc(cur.base+'/ty/'+uid).set({by:uid,t:n}).catch(()=>{})});
+$('#msgs').addEventListener('click',e=>{if(e.target.closest('button'))return;const b=e.target.closest('.m[data-mid]');if(!b||!cur)return;
+  const m=(cur.ms||[]).find(x=>x._id===b.dataset.mid);if(!m)return;
+  openSheet(`<h3>${esc(nm(m.by))}</h3><div class="acts" style="flex-direction:column"><button type="button" class="ghost" data-prof="${esc(m.by)}" data-close-after="1">View profile</button><button type="button" class="ghost" data-repmsg="${esc(m._id)}">Report message</button><button type="button" class="ghost" data-block="${esc(m.by)}">Block ${esc(nm(m.by))}</button><button type="button" data-close="1">Cancel</button></div>`)});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();if(e.target.closest('[data-close-after]'))closeSheet()});
+$('#repform').addEventListener('submit',async e=>{e.preventDefault();const c=sheetCtx;if(!c)return;const reason=$('#repreason').value;if(!reason){toast('Pick a reason.');return}
+  $('#repsend').disabled=true;
+  try{await db.doc('reports/'+rid()).set({by:uid,kind:c.kind,target:c.target||'',ref:c.ref||'',text:c.text||'',reason,details:$('#repdetails').value.trim().slice(0,500),t:Date.now(),status:'open'});closeSheet();toast('Thanks. Your report was sent.')}
+  catch(err){toast('Could not send the report. Try again.')}
+  $('#repsend').disabled=false});
 $('#cform').addEventListener('submit',e=>{e.preventDefault();const v=$('#ctext').value.trim();if(!v)return;$('#ctext').value='';send('msg',v.slice(0,1000))});
 $('#wform').addEventListener('submit',async e=>{e.preventDefault();const v=$('#wtext').value.trim();if(!v||!profId)return;$('#wtext').value='';
   try{await db.doc('walls/'+profId+'/m/'+rid()).set({by:uid,text:v.slice(0,500),t:Date.now()})}catch(err){toast('Could not post.')}});
@@ -572,14 +645,24 @@ $('#epic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
   img.onload=()=>{const s=128,cv=document.createElement('canvas');cv.width=cv.height=s;const x=cv.getContext('2d');const m=Math.min(img.width,img.height);
     x.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,s,s);editPic=cv.toDataURL('image/jpeg',.75);URL.revokeObjectURL(url);toast('Picture ready. Tap Save.')};
   img.onerror=()=>toast('That image could not be read.');img.src=url});
+const newPin=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+async function claimPin(pin){
+  for(let i=0;i<6;i++){
+    const snap=await db.doc('pins/'+pin).get();
+    if(snap.exists){if(snap.data().uid===uid)return pin;pin=newPin();continue}
+    await db.doc('pins/'+pin).set({uid});return pin;
+  }
+  throw new Error('pin');
+}
 $('#eform').addEventListener('submit',async e=>{e.preventDefault();
   const old=me()||{};const status=($('#estatussel').value==='__own'?$('#estatus').value.trim():$('#estatussel').value)||'Available',song=$('#esong').value.trim();
   const p={...old,id:uid,mood:$('#emood').value,country:$('#ecountry').value,here:$('#ehere').value,name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
     pin:old.pin||Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(),
     top:old.top||[],su:(status!==(old.status||'')||song!==(old.song||'')||!old.su)?Date.now():old.su};
   if(editPic)p.pic=editPic;
+  if(!old.agreed){if(!$('#eagreebox').checked){toast('Please agree to the community guidelines.');return}p.agreed=Date.now()}
   $('#esave').disabled=true;
-  try{await db.doc('profiles/'+uid).set(p);P[uid]=p;joined=true;show('me')}
+  try{p.pin=await claimPin(p.pin);await db.doc('profiles/'+uid).set(p);P[uid]=p;joined=true;show('me')}
   catch(err){toast('Could not save. Check your connection and try again.')}
   $('#esave').disabled=false});
 
@@ -594,12 +677,14 @@ const firebaseConfig={
 };
 /* ================================================================== */
 function start(){
+  db.doc('private/'+uid).onSnapshot(s=>{const d=s.exists&&s.data();blocked=new Set((d&&Array.isArray(d.blocked))?d.blocked:[]);if(joined&&view!=='edit')render();if(view==='chat')drawMsgs()},()=>{});
   const boot=$('#boot');boot.textContent='Loading PinSpace…';
   const timer=setTimeout(()=>{boot.textContent='Still connecting… check your internet and refresh.'},10000);
   db.collection('profiles').onSnapshot(s=>{
     clearTimeout(timer);
-    const np={};s.docs.forEach(d=>{const p=d.data();if(p)np[p.id||d.id]=p});P=np;
+    const np={};s.docs.forEach(d=>{const p=d.data();if(p)np[d.id]=p});P=np;
     if(!me()&&!(s.metadata&&s.metadata.fromCache)&&view!=='edit'){boot.classList.add('hide');openEdit(true);return}
+    if(me()&&!pinChecked){pinChecked=true;claimPin(me().pin).then(p=>{if(p!==me().pin)db.doc('profiles/'+uid).set({...me(),pin:p})}).catch(()=>{})}
     if(me()&&!joined){joined=true;boot.classList.add('hide');show('chats');return}
     if(view!=='edit')render();
   },()=>{clearTimeout(timer);boot.textContent='PinSpace could not load. Check the Firestore rules were published.'});
