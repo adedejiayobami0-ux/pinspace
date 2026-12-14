@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function byMe() { return request.resource.data.by == me(); }
+
+    // Profiles: everyone signed in can see them, only you can edit yours
+    match /profiles/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn() && id == me();
+    }
+
+    // Friend requests / contacts: only the two people involved
+    match /adds/{key} {
+      allow read, delete: if signedIn() && me() in resource.data.ids;
+      allow create: if signedIn() && me() in request.resource.data.ids
+                    && byMe() && request.resource.data.status == 'pending';
+      allow update: if signedIn() && me() in resource.data.ids
+                    && resource.data.by != me()
+                    && request.resource.data.ids == resource.data.ids;
+    }
+
+    // One-on-one chats, typing and read receipts: only the two people
+    match /dms/{pair}/{sub}/{id} {
+      allow read: if signedIn() && me() in pair.split('_');
+      allow create, update: if signedIn() && me() in pair.split('_') && byMe();
+    }
+
+    // Public rooms: everyone signed in
+    match /rooms/{room}/{sub}/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && byMe();
+    }
+
+    // Groups: only members can see or change them
+    match /groups/{g} {
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn() && me() in request.resource.data.members && byMe();
+      allow update: if signedIn() && me() in resource.data.members;
+    }
+    match /groups/{g}/{sub}/{id} {
+      allow read: if signedIn() && me() in get(/databases/$(database)/documents/groups/$(g)).data.members;
+      allow create, update: if signedIn() && byMe()
+                    && me() in get(/databases/$(database)/documents/groups/$(g)).data.members;
+    }
+
+    // Profile walls: anyone signed in can read and comment; author or wall owner can delete
+    match /walls/{owner}/m/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && byMe();
+      allow delete: if signedIn() && (resource.data.by == me() || owner == me());
+    }
+  }
+}

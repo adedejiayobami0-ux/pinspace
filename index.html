@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PinSpace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Rubik:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0e1c);--card:light-dark(#f2f4fd,#161a2e);--line:light-dark(#d9def3,#2a3050);--ink:light-dark(#121528,#eef0ff);--mute:light-dark(#5a6080,#9aa2c8);--blue:#2346d8;--pink:#ff2e88;--me:light-dark(#2346d8,#3557f0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Verdana,Tahoma,"Segoe UI",sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:Rubik,Verdana,sans-serif;line-height:1.1;margin:0}
+button,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border:0;border-radius:12px;padding:0 16px;background:var(--blue);color:#fff;font-weight:700}
+button.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button.pink{background:var(--pink)}
+input,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.hide{display:none!important}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--blue);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.logo{font-family:Silkscreen,monospace;font-weight:700;font-size:26px;letter-spacing:.5px;line-height:1}
+.logo b{color:var(--pink);background:#fff;padding:0 6px;border-radius:6px;margin-left:2px}
+.pinchip{margin-left:auto;background:rgba(255,255,255,.16);border-radius:999px;padding:6px 12px;font-family:Silkscreen,monospace;font-size:14px;min-height:36px;color:#fff}
+main{flex:1;overflow-y:auto;position:relative}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+</style>
+<header>
+  <div class="logo">Pin<b>Space</b></div>
+  <button class="pinchip hide" id="pinchip" title="Copy your PIN"></button>
+</header>
+
+<main id="main">
+
+<style>
+.row{display:flex;gap:10px;align-items:center}
+.list{display:flex;flex-direction:column;margin-top:14px;border-top:1px solid var(--line)}
+.item{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);background:none;color:inherit;border-radius:0;text-align:left;width:100%;font-weight:400;min-height:64px}
+.item .t{flex:1}
+.item .n{font-weight:700;display:block}
+.item .s{color:var(--mute);font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{flex:none;border-radius:50%;display:grid;place-items:center;color:#fff;font-family:Rubik,sans-serif;font-weight:800;overflow:hidden;object-fit:cover}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--pink);flex:none}
+.hero{background:var(--card);border-radius:18px;padding:18px;display:flex;gap:16px;align-items:center}
+.hero h2{font-size:clamp(24px,5vw,34px)}
+.empty{padding:28px 8px;text-align:center;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+
+<!-- CHATS -->
+<section id="v-chats" class="view">
+  <div class="wrap">
+    <div class="hero">
+      <div style="flex:1">
+        <h2>Your contacts</h2>
+        <p class="mute" style="margin:6px 0 0">Share your PIN, add friends by theirs, then chat or send a PING.</p>
+      </div>
+    </div>
+    <form id="addform" class="row" style="margin-top:14px">
+      <input id="addpin" placeholder="Add a PIN, e.g. 2A7F9C1B" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Friend's PIN">
+      <button>Add</button>
+    </form>
+    <div id="reqs"></div>
+    <div class="sech"><h3>Groups</h3><button class="ghost" id="newgroup">New group</button></div>
+    <div id="glist" class="list"></div>
+    <div class="sech"><h3>Contacts</h3></div>
+    <div id="clist" class="list"></div>
+  </div>
+</section>
+
+<style>
+.sech{display:flex;align-items:center;justify-content:space-between;margin-top:22px}
+.sech h3{font-size:18px}
+.req{display:flex;gap:12px;align-items:center;padding:12px;margin-top:10px;border-radius:14px;background:var(--card);border:2px solid var(--pink)}
+.req .t{flex:1}
+.req button{min-height:40px;padding:0 12px}
+.pick{display:flex;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line);font-weight:400;margin:0;font-size:16px;cursor:pointer;min-height:60px}
+.pick input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--pink)}
+</style>
+<section id="v-group" class="view hide">
+  <div class="wrap">
+    <h2 style="font-size:30px">New group</h2>
+    <p class="mute">Name it, then pick the contacts to bring in.</p>
+    <form id="gform">
+      <label for="gname">Group name</label>
+      <input id="gname" maxlength="40" required placeholder="Weekend squad">
+      <label>Members</label>
+      <div id="gpick"></div>
+      <div class="acts"><button id="gsave">Create group</button><button type="button" class="ghost" id="gcancel">Cancel</button></div>
+    </form>
+  </div>
+</section>
+
+<!-- ROOMS -->
+<section id="v-rooms" class="view hide">
+  <div class="wrap">
+    <div class="hero"><div><h2>Chat rooms</h2><p class="mute" style="margin:6px 0 0">Jump in and gist with everyone on PinSpace.</p></div></div>
+    <div id="rlist" class="list"></div>
+  </div>
+</section>
+
+<!-- UPDATES -->
+<section id="v-updates" class="view hide">
+  <div class="wrap">
+    <div class="hero"><div><h2>Recent updates</h2><p class="mute" style="margin:6px 0 0">Status changes and what everyone is listening to.</p></div></div>
+    <div id="ulist" class="list"></div>
+  </div>
+</section>
+
+<style>
+#v-chat{position:absolute;inset:0;display:flex;flex-direction:column}
+.chead{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--bg)}
+.chead .tt{flex:1}
+.chead h3{font-size:18px}
+#csub{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m.big{background:none;font-size:42px;line-height:1.1;padding:2px 4px}
+.m.big .ts{color:var(--mute)}
+#emo{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;padding:8px 12px;border-top:1px solid var(--line);max-width:760px;width:100%;margin:0 auto}
+#emo button{background:none;font-size:26px;padding:0;min-height:44px;border-radius:10px}
+#emo button:hover{background:var(--card)}
+#emobtn{font-family:Silkscreen,monospace;padding:0 12px;flex:none}
+.back{background:none;color:var(--ink);padding:0 10px;font-size:22px}
+#msgs{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:6px;max-width:760px;width:100%;margin:0 auto}
+.m{max-width:78%;padding:8px 12px;border-radius:16px;background:var(--card);align-self:flex-start;overflow-wrap:anywhere}
+.m.mine{background:var(--me);color:#fff;align-self:flex-end}
+.m .by{display:block;font-size:12px;font-weight:700;color:var(--pink);background:none;padding:0;min-height:0;border-radius:0}
+.m .ts{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.m .ts b{font-family:Silkscreen,monospace}
+.m .ts .rr{color:#ffd1e5}
+.m.ping{background:var(--pink);color:#fff;font-family:Silkscreen,monospace;font-weight:700;font-size:20px;letter-spacing:1px}
+.cform{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);max-width:760px;width:100%;margin:0 auto}
+.shake{animation:shake .5s 2}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+</style>
+<section id="v-chat" class="view hide">
+  <div class="chead">
+    <button class="back" id="cback" aria-label="Back">‹</button>
+    <div class="tt"><h3 id="ctitle"></h3><div id="csub"></div></div>
+    <button class="ghost hide" id="peoplebtn">People</button>
+    <button class="pink" id="pingbtn">PING!!!</button>
+  </div>
+  <div id="msgs"></div>
+  <div id="emo" class="hide"></div>
+  <form id="cform" class="cform">
+    <button type="button" class="ghost" id="emobtn" aria-label="Emoticons">:)</button>
+    <input id="ctext" placeholder="Type a message" autocomplete="off" aria-label="Message">
+    <button>Send</button>
+  </form>
+</section>
+
+<style>
+.banner{height:120px;border-radius:18px 18px 0 0}
+.phead{display:flex;gap:16px;align-items:flex-end;margin-top:-56px;padding:0 16px}
+.phead .av{border:4px solid var(--bg)}
+.pname{font-size:clamp(26px,6vw,40px);margin-top:12px}
+.pin{font-family:Silkscreen,monospace;color:var(--mute);font-size:14px}
+.box{border:1px solid var(--line);border-radius:14px;margin-top:14px;overflow:hidden}
+.box h3{font-size:15px;color:#fff;padding:8px 14px}
+.box .in{padding:12px 14px}
+.top8{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.top8 button{background:none;color:var(--ink);padding:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:400;font-size:13px}
+.song{font-weight:700}
+.wallp{padding:10px 0;border-bottom:1px solid var(--line)}
+.wallp:last-child{border:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+</style>
+<section id="v-prof" class="view hide">
+  <div class="wrap">
+    <div id="pbody"></div>
+    <div class="box" id="wallbox">
+      <h3 id="wallh">Comments</h3>
+      <div class="in">
+        <form id="wform" class="row"><input id="wtext" placeholder="Leave a comment" autocomplete="off" aria-label="Comment"><button>Post</button></form>
+        <div id="wlist"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:44px;height:44px;border-radius:50%;padding:0;border:3px solid transparent}
+.sw.on{border-color:var(--ink)}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
+</style>
+<section id="v-edit" class="view hide">
+  <div class="wrap">
+    <h2 id="edith" style="font-size:30px">Make your space</h2>
+    <p class="mute" id="editsub">Pick a name and a status. You'll get your own PIN.</p>
+    <form id="eform">
+      <label for="ename">Display name</label>
+      <input id="ename" maxlength="30" required>
+      <label for="estatus">Status</label>
+      <input id="estatus" maxlength="80" placeholder="Available">
+      <label for="esong">Now playing</label>
+      <input id="esong" maxlength="80" placeholder="Song – Artist">
+      <label for="eabout">About me</label>
+      <textarea id="eabout" rows="3" maxlength="400"></textarea>
+      <label>Profile colour</label>
+      <div class="swatches" id="eswatch"></div>
+      <label for="epic">Display picture</label>
+      <input id="epic" type="file" accept="image/*">
+      <div class="acts"><button id="esave">Save</button><button type="button" class="ghost" id="ecancel">Cancel</button></div>
+    </form>
+  </div>
+</section>
+
+<section id="v-gm" class="view hide">
+  <div class="wrap">
+    <div class="row"><button class="back" id="gmback" aria-label="Back to chat">‹</button><h2 id="gmtitle" style="font-size:28px"></h2></div>
+    <div id="gmbody"></div>
+  </div>
+</section>
+
+<div id="boot" class="wrap empty">Connecting to PinSpace…</div>
+</main>
+
+<style>
+nav{display:flex;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mute);border-radius:0;font-family:Silkscreen,monospace;font-size:13px;min-height:56px;padding:0 4px}
+nav button.on{color:var(--blue);box-shadow:inset 0 3px 0 var(--pink)}
+:root[data-theme=dark] nav button.on{color:#8ea6ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) nav button.on{color:#8ea6ff}}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:9}
+</style>
+<nav id="nav" class="hide">
+  <button data-v="chats" class="on">Chats</button>
+  <button data-v="rooms">Rooms</button>
+  <button data-v="updates">Updates</button>
+  <button data-v="me">Me</button>
+</nav>
+<div id="toast" class="toast hide" role="status"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ROOMS=[
+  {id:'naija-gist',name:'Naija Gist',d:'Gist, banter and everything in between'},
+  {id:'football',name:'Football Talk',d:'Matchday chat, transfers, hot takes'},
+  {id:'music',name:'Music Corner',d:'Share what you are playing'},
+  {id:'late-night',name:'Late Night Vibes',d:'For the night owls'},
+  {id:'throwback',name:'Throwback Lounge',d:'Nokia, Blackberry, 2go days'}
+];
+const COLORS=['#2346d8','#ff2e88','#13a36b','#ff7a00','#7b2cff','#121528'];
+const EMO=['😀','😂','🤣','😊','😍','😘','😎','🤔','😏','😴','😭','😡','😱','🥳','🙄','😅','👍','👎','👏','🙏','💪','🔥','💯','❤️','💔','🎉','⚽','🎶','☕','🍕','😇','👀'];
+let groups=[];const groupSubs={},lastG={};
+let db=null,uid=null,P={},adds=[],view='chats',cur=null,unsub=null,wallUnsub=null,profId=null,editColor=COLORS[0],editPic=null,joined=false;
+const last={},pairSubs={},loadT=Date.now(),seenPing=new Set();
+
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const pair=(a,b)=>[a,b].sort().join('_');
+const me=()=>P[uid];
+const nm=id=>(P[id]&&P[id].name)||'Someone';
+function ago(t){if(!t)return'';const s=(Date.now()-t)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'h';return new Date(t).toLocaleDateString()}
+function av(id,size){const p=P[id]||{};const st=`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px`;
+  if(typeof p.pic==='string'&&p.pic.startsWith('data:image/jpeg'))return `<img class="av" alt="" style="${st}" src="${esc(p.pic)}">`;
+  const c=COLORS.includes(p.color)?p.color:COLORS[0];const ini=(p.name||'?').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+  return `<span class="av" style="${st};background:${c}">${esc(ini)}</span>`}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.add('hide'),2600)}
+function buzz(){document.body.classList.remove('shake');void document.body.offsetWidth;document.body.classList.add('shake');try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+function links(){return adds.filter(a=>a.ids&&a.ids.includes(uid)).map(a=>({id:a.ids.find(x=>x!==uid),by:a.by,key:a.key,t:a.t,st:a.status||'accepted',raw:a})).filter(c=>c.id)}
+function contacts(){return links().filter(c=>c.st==='accepted')}
+function reqIn(){return links().filter(c=>c.st==='pending'&&c.by!==uid)}
+function reqOut(){return links().filter(c=>c.st==='pending'&&c.by===uid)}
+function myGroups(){return groups.filter(g=>Array.isArray(g.members)&&g.members.includes(uid))}
+const bigEmo=t=>t&&t.length<=14&&/\p{Extended_Pictographic}/u.test(t)&&t.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}️‍\s]/gu,'')==='';
+
+function show(v){
+  view=v;
+  document.querySelectorAll('.view').forEach(s=>s.classList.add('hide'));
+  const map={chats:'#v-chats',rooms:'#v-rooms',updates:'#v-updates',me:'#v-prof',prof:'#v-prof',chat:'#v-chat',edit:'#v-edit',group:'#v-group',gm:'#v-gm'};
+  $(map[v]).classList.remove('hide');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='prof'&&false)));
+  $('#nav').classList.toggle('hide',v==='chat'||v==='edit'||v==='group'||v==='gm'||!joined);
+  $('#emo').classList.add('hide');
+  if(v!=='chat'&&cur){stopChat();cur=null}
+  if(v==='me')openProfile(uid,true);
+  render();
+}
+
+function render(){
+  const m=me();
+  if(m){$('#pinchip').textContent='PIN '+m.pin;$('#pinchip').classList.remove('hide')}
+  if(view==='chats')renderContacts();
+  if(view==='rooms')renderRooms();
+  if(view==='updates')renderUpdates();
+  if(view==='me'||view==='prof')renderProfile();
+  if(view==='gm')renderGM();
+}
+
+function renderContacts(){
+  const cs=contacts().sort((a,b)=>((last[b.id]||{}).t||b.t||0)-((last[a.id]||{}).t||a.t||0));
+  $('#clist').innerHTML=cs.length?cs.map(c=>{const l=last[c.id];const unread=l&&l.by!==uid&&l.t>(+localGet('seen_'+c.id)||0);
+    const sub=l?(l.by===uid?'You: ':'')+(l.kind==='ping'?'PING!!!':l.text):(c.by===uid?'Added. Say hi!':'Added you. Say hi!');
+    return `<button class="item" data-dm="${esc(c.id)}">${av(c.id,48)}<span class="t"><span class="n">${esc(nm(c.id))}</span><span class="s">${esc(sub)}</span></span>${unread?'<span class="dot"></span>':''}<span class="mute">${esc(ago(l&&l.t))}</span></button>`}).join('')
+    :`<div class="empty">No contacts yet. Copy your PIN from the top bar and send it to a friend.</div>`;
+  const ri=reqIn(),ro=reqOut();
+  $('#reqs').innerHTML=(ri.length?`<div class="sech"><h3>Friend requests (${ri.length})</h3></div>`:'')+ri.map(r=>`<div class="req">${av(r.id,44)}<span class="t"><b>${esc(nm(r.id))}</b><br><span class="mute">PIN ${esc((P[r.id]||{}).pin)}</span></span><button data-accept="${esc(r.key)}">Accept</button><button class="ghost" data-decline="${esc(r.key)}">Decline</button></div>`).join('')
+    +(ro.length?`<p class="note">Waiting on ${ro.map(r=>esc(nm(r.id))).join(', ')} to accept your request.</p>`:'');
+  const gs=myGroups().sort((a,b)=>((lastG[b.id]||{}).t||b.t||0)-((lastG[a.id]||{}).t||a.t||0));
+  $('#glist').innerHTML=gs.length?gs.map(g=>{const l=lastG[g.id];const unread=l&&l.by!==uid&&l.t>(+localGet('gseen_'+g.id)||0);
+    const sub=l?(l.by===uid?'You':nm(l.by))+': '+l.text:g.members.length+' members';
+    return `<button class="item" data-group="${esc(g.id)}"><span class="av" style="width:48px;height:48px;font-size:18px;background:var(--blue)">${esc((g.name||'G').slice(0,2).toUpperCase())}</span><span class="t"><span class="n">${esc(g.name)}</span><span class="s">${esc(sub)}</span></span>${unread?'<span class="dot"></span>':''}<span class="mute">${esc(ago(l&&l.t))}</span></button>`}).join('')
+    :`<div class="empty" style="padding:16px 8px">No groups yet.</div>`;
+}
+function openNewGroup(){
+  const cs=contacts();
+  if(!cs.length){toast('Add some contacts first.');return}
+  $('#gname').value='';
+  $('#gpick').innerHTML=cs.map(c=>`<label class="pick"><input type="checkbox" value="${esc(c.id)}">${av(c.id,40)}<span>${esc(nm(c.id))}</span></label>`).join('');
+  show('group');
+}
+function openGroup(id){const g=groups.find(x=>x.id===id);if(!g)return;
+  openChat({type:'group',gid:id,title:g.name,path:'groups/'+id+'/m',sub:g.members.map(m=>m===uid?'You':nm(m)).join(', ')})}
+function subGroups(){
+  for(const g of myGroups()){
+    if(groupSubs[g.id])continue;
+    groupSubs[g.id]=db.collection('groups/'+g.id+'/m').orderBy('t','desc').limit(1).onSnapshot(s=>{
+      lastG[g.id]=s.docs[0]&&s.docs[0].data();if(view==='chats')render()},()=>{});
+  }
+}
+function renderRooms(){
+  $('#rlist').innerHTML=ROOMS.map(r=>`<button class="item" data-room="${r.id}"><span class="av" style="width:48px;height:48px;font-size:18px;background:var(--pink)">${esc(r.name.split(' ').map(w=>w[0]).join(''))}</span><span class="t"><span class="n">${esc(r.name)}</span><span class="s">${esc(r.d)}</span></span></button>`).join('');
+}
+function renderUpdates(){
+  const ps=Object.entries(P).filter(([,p])=>p&&p.su).sort((a,b)=>b[1].su-a[1].su).slice(0,40);
+  $('#ulist').innerHTML=ps.length?ps.map(([id,p])=>`<button class="item" data-prof="${esc(id)}">${av(id,48)}<span class="t"><span class="n">${esc(p.name)}</span><span class="s">${esc(p.status||'Available')}</span>${p.song?`<span class="s">Now playing: ${esc(p.song)}</span>`:''}</span><span class="mute">${esc(ago(p.su))}</span></button>`).join('')
+    :`<div class="empty">No updates yet.</div>`;
+}
+
+function openProfile(id,mine){
+  profId=id;
+  if(wallUnsub){try{wallUnsub()}catch(e){}wallUnsub=null}
+  $('#wlist').innerHTML='<p class="mute">Loading comments…</p>';
+  wallUnsub=db.collection('walls/'+id+'/m').orderBy('t','desc').limit(50).onSnapshot(s=>{
+    $('#wlist').innerHTML=s.docs.length?s.docs.map(d=>{const w=d.data();return `<div class="wallp"><button class="ghost" style="min-height:0;padding:0;border:0;background:none;font-weight:700;color:var(--pink)" data-prof="${esc(w.by)}">${esc(nm(w.by))}</button> <span class="mute">${esc(ago(w.t))}</span><div>${esc(w.text)}</div></div>`}).join(''):'<p class="mute">No comments yet. Be the first.</p>';
+  },()=>{$('#wlist').innerHTML='<p class="mute">Comments could not load.</p>'});
+  if(!mine)show('prof');
+}
+function renderProfile(){
+  const id=profId,p=P[id];if(!p){$('#pbody').innerHTML='<div class="empty">Profile not found.</div>';return}
+  const c=COLORS.includes(p.color)?p.color:COLORS[0];
+  const isMe=id===uid,isFriend=contacts().some(x=>x.id===id),inR=reqIn().find(x=>x.id===id),outR=reqOut().some(x=>x.id===id);
+  const top=(p.top||[]).filter(x=>P[x]).slice(0,8);
+  $('#pbody').innerHTML=`
+    <div class="banner" style="background:${c}"></div>
+    <div class="phead">${av(id,112)}</div>
+    <div style="padding:0 4px">
+      <h1 class="pname">${esc(p.name)}</h1>
+      <div class="pin">PIN ${esc(p.pin)}</div>
+      <p style="margin:8px 0 0">"${esc(p.status||'Available')}"</p>
+      ${p.song?`<p class="mute" style="margin:6px 0 0">Now playing: <span class="song" style="color:var(--ink)">${esc(p.song)}</span></p>`:''}
+    </div>
+    <div class="acts">${isMe?`<button id="editbtn">Edit profile</button><button class="ghost" id="logout">Log out</button>`:(isFriend?`<button data-dm="${esc(id)}">Message</button>`:inR?`<button data-accept="${esc(inR.key)}">Accept request</button>`:outR?`<button class="ghost" disabled>Request sent</button>`:`<button data-addid="${esc(id)}">Add contact</button>`)}${!isMe&&isFriend&&me()?`<button class="ghost" data-top="${esc(id)}">${(me().top||[]).includes(id)?'Remove from':'Add to'} my Top 8</button>`:''}</div>
+    <div class="box"><h3 style="background:${c}">About me</h3><div class="in">${p.about?esc(p.about).replace(/\n/g,'<br>'):'<span class="mute">Nothing here yet.</span>'}</div></div>
+    <div class="box"><h3 style="background:${c}">${esc(p.name)}'s Top ${top.length||8}</h3><div class="in">${top.length?`<div class="top8">${top.map(f=>`<button data-prof="${esc(f)}">${av(f,64)}<span>${esc(nm(f))}</span></button>`).join('')}</div>`:'<span class="mute">No Top 8 picked yet.</span>'}</div></div>`;
+  $('#wallh').textContent=(isMe?'Your':p.name+"'s")+' comments';
+  $('#wallh').style.background=c;
+}
+
+let tyUnsub=null,rcUnsub=null,tyTimer=null,typers={},rc={d:0,r:0},lastTy=0;const rcSent={};
+function stopChat(){for(const f of [unsub,tyUnsub,rcUnsub]){if(f)try{f()}catch(e){}}unsub=tyUnsub=rcUnsub=null;clearInterval(tyTimer);typers={};
+  if(cur&&lastTy){db.doc(cur.base+'/ty/'+uid).set({by:uid,t:0}).catch(()=>{});lastTy=0}}
+function subLine(){const c=cur;if(!c)return;
+  const now=Date.now(),who=Object.values(typers).filter(t=>t.by!==uid&&now-t.t<6000).map(t=>c.type==='dm'?'':nm(t.by));
+  const el=$('#csub');
+  if(who.length){el.textContent=c.type==='dm'?'typing…':(who.length>2?'Several people are typing…':who.join(' and ')+(who.length>1?' are':' is')+' typing…');el.style.color='var(--pink)'}
+  else{el.textContent=c.sub||'';el.style.color=''}}
+function drawMsgs(){const c=cur;if(!c||!c.ms)return;const ms=c.ms;
+  const box=$('#msgs'),atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<80;
+  box.innerHTML=ms.length?ms.map(m=>{const mine=m.by===uid;
+    const tick=mine&&c.type==='dm'?(m.t<=rc.r?' · <b class="rr">R</b>':m.t<=rc.d?' · <b>D</b>':' · sent'):'';
+    return `<div class="m${mine?' mine':''}${m.kind==='ping'?' ping':''}${m.kind!=='ping'&&bigEmo(m.text)?' big':''}">${c.type!=='dm'&&!mine?`<button class="by" data-prof="${esc(m.by)}">${esc(nm(m.by))}</button>`:''}${m.kind==='ping'?'PING!!!':esc(m.text)}<span class="ts">${esc(ago(m.t))}${tick}</span></div>`}).join('')
+    :`<p class="mute" style="text-align:center">${c.type==='dm'?'Say hi to '+esc(c.title)+'.':'Nobody has spoken yet. Start the gist.'}</p>`;
+  if(atEnd||ms.length<20||c.first){box.scrollTop=box.scrollHeight;c.first=false}}
+function receipt(other,kind,t){const k=other+kind;if(!t||(rcSent[k]||0)>=t)return;rcSent[k]=t;
+  db.doc('dms/'+pair(uid,other)+'/rc/'+uid+'_'+kind).set({by:uid,k:kind,t}).catch(()=>{rcSent[k]=0})}
+function openChat(c){
+  stopChat();
+  c.base=c.path.replace(/\/m$/,'');c.first=true;
+  cur=c;show('chat');cur=c;rc={d:0,r:0};
+  $('#ctitle').textContent=c.title;
+  subLine();
+  $('#pingbtn').classList.toggle('hide',c.type!=='dm');
+  $('#peoplebtn').classList.toggle('hide',c.type!=='group');
+  $('#msgs').innerHTML='<p class="mute" style="text-align:center">Loading…</p>';
+  unsub=db.collection(c.path).orderBy('t','desc').limit(80).onSnapshot(s=>{
+    const ms=s.docs.map(d=>d.data()).reverse();c.ms=ms;drawMsgs();
+    const lt=ms.length&&ms[ms.length-1].t;
+    if(c.type==='dm'&&lt){localSet('seen_'+c.other,lt);const lo=[...ms].reverse().find(m=>m.by!==uid);if(lo&&!document.hidden){receipt(c.other,'d',lo.t);receipt(c.other,'r',lo.t)}}
+    if(c.type==='group'&&lt)localSet('gseen_'+c.gid,lt);
+  },()=>{$('#msgs').innerHTML='<p class="mute" style="text-align:center">Messages could not load.</p>'});
+  tyUnsub=db.collection(c.base+'/ty').onSnapshot(s=>{typers={};s.docs.forEach(d=>{const t=d.data();if(t&&t.by)typers[t.by]=t});subLine()},()=>{});
+  tyTimer=setInterval(subLine,2000);
+  if(c.type==='dm')rcUnsub=db.collection(c.base+'/rc').onSnapshot(s=>{const n={d:0,r:0};s.docs.forEach(d=>{const x=d.data();if(x&&x.by===c.other&&(x.k==='d'||x.k==='r'))n[x.k]=Math.max(n[x.k],x.t||0)});n.d=Math.max(n.d,n.r);rc=n;drawMsgs()},()=>{});
+}
+function openDM(id){openChat({type:'dm',other:id,title:nm(id),path:'dms/'+pair(uid,id)+'/m'})}
+
+async function send(kind,text){
+  if(!cur)return;
+  if(lastTy){lastTy=0;db.doc(cur.base+'/ty/'+uid).set({by:uid,t:0}).catch(()=>{})}
+  try{await db.doc(cur.path+'/'+rid()).set({by:uid,text:text||'',kind,t:Date.now()})}
+  catch(e){toast('Could not send. Check your connection and try again.')}
+}
+
+function subPairs(){
+  for(const c of contacts()){
+    if(pairSubs[c.id])continue;
+    pairSubs[c.id]=db.collection('dms/'+pair(uid,c.id)+'/m').orderBy('t','desc').limit(1).onSnapshot(s=>{
+      const d=s.docs[0];const m=d&&d.data();last[c.id]=m;
+      if(m&&m.by!==uid)receipt(c.id,'d',m.t);
+      if(m&&m.kind==='ping'&&m.by!==uid&&m.t>loadT&&!seenPing.has(d.id)){seenPing.add(d.id);buzz();toast(nm(c.id)+' pinged you!')}
+      if(view==='chats')render();
+    },()=>{});
+  }
+}
+
+let gmId=null,leaveArm=false;
+function openGM(){if(!cur||cur.type!=='group')return;gmId=cur.gid;leaveArm=false;show('gm');}
+function renderGM(){const g=groups.find(x=>x.id===gmId);if(!g){$('#gmbody').innerHTML='<div class="empty">Group not found.</div>';return}
+  const mem=g.members||[];const can=contacts().filter(c=>!mem.includes(c.id));
+  $('#gmtitle').textContent=g.name;
+  $('#gmbody').innerHTML=`<div class="sech"><h3>Members (${mem.length})</h3></div><div class="list">${mem.map(m=>`<button class="item" data-prof="${esc(m)}">${av(m,44)}<span class="t"><span class="n">${m===uid?'You':esc(nm(m))}</span>${m===g.by?'<span class="s">Started the group</span>':''}</span></button>`).join('')}</div>
+    <div class="sech"><h3>Add people</h3></div>${can.length?`<div id="gmpick">${can.map(c=>`<label class="pick"><input type="checkbox" value="${esc(c.id)}">${av(c.id,40)}<span>${esc(nm(c.id))}</span></label>`).join('')}</div><div class="acts"><button id="gmadd">Add to group</button></div>`:'<p class="mute">All your contacts are already in this group.</p>'}
+    <div class="acts" style="margin-top:28px"><button class="pink" id="gmleave">${leaveArm?'Tap again to leave':'Leave group'}</button></div>`}
+async function saveGroup(g,members){try{await db.doc('groups/'+g.id).set({...g,members});return true}catch(e){toast('Could not update the group.');return false}}
+
+async function addByPin(pin){
+  pin=pin.trim().toUpperCase();
+  const hit=Object.entries(P).find(([,p])=>p&&p.pin===pin);
+  if(!hit){toast('No one has that PIN yet.');return}
+  const id=hit[0];
+  if(id===uid){toast("That's your own PIN.");return}
+  await addContact(id);
+}
+async function addContact(id){
+  if(contacts().some(c=>c.id===id)){toast('Already in your contacts.');return}
+  const inR=reqIn().find(c=>c.id===id);if(inR){accept(inR.key);return}
+  if(reqOut().some(c=>c.id===id)){toast('Request already sent.');return}
+  const key=pair(uid,id);
+  try{await db.doc('adds/'+key).set({ids:[uid,id],by:uid,t:Date.now(),key,status:'pending'});toast('Friend request sent to '+nm(id)+'.')}
+  catch(e){toast('Could not send request. Check your connection and try again.')}
+}
+async function accept(key){
+  const l=links().find(c=>c.key===key);if(!l)return;
+  try{await db.doc('adds/'+key).set({...l.raw,status:'accepted',t:Date.now()});toast(nm(l.id)+' is now a contact.')}catch(e){toast('Could not accept.')}
+}
+async function decline(key){try{await db.doc('adds/'+key).delete()}catch(e){toast('Could not decline.')}}
+async function toggleTop(id){
+  const m={...me()};const top=(m.top||[]).filter(x=>x!==id);
+  if(!(m.top||[]).includes(id)){if(top.length>=8){toast('Your Top 8 is full.');return}top.push(id)}
+  m.top=top;try{await db.doc('profiles/'+uid).set(m)}catch(e){toast('Could not save.')}
+}
+
+function openEdit(first){
+  const m=me()||{};
+  $('#edith').textContent=first?'Make your space':'Edit profile';
+  $('#editsub').classList.toggle('hide',!first);
+  $('#ecancel').classList.toggle('hide',!!first);
+  $('#ename').value=m.name||'';$('#estatus').value=m.status||'';$('#esong').value=m.song||'';$('#eabout').value=m.about||'';
+  editColor=m.color||COLORS[0];editPic=null;$('#epic').value='';
+  drawSwatches();show('edit');
+}
+function drawSwatches(){$('#eswatch').innerHTML=COLORS.map(c=>`<button type="button" class="sw${c===editColor?' on':''}" style="background:${c}" data-c="${c}" aria-label="Colour ${c}"></button>`).join('')}
+
+function localGet(k){try{return localStorage.getItem('ps_'+k)}catch(e){return null}}
+function localSet(k,v){try{localStorage.setItem('ps_'+k,v)}catch(e){}}
+
+/* events */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;
+  if(t.closest('nav')){show(t.dataset.v);return}
+  if(t.dataset.dm){openDM(t.dataset.dm);return}
+  if(t.dataset.room){const r=ROOMS.find(x=>x.id===t.dataset.room);openChat({type:'room',title:r.name,path:'rooms/'+r.id+'/m'});return}
+  if(t.dataset.prof){if(t.dataset.prof===uid)show('me');else openProfile(t.dataset.prof);return}
+  if(t.dataset.addid){addContact(t.dataset.addid);return}
+  if(t.dataset.accept){accept(t.dataset.accept);return}
+  if(t.dataset.decline){decline(t.dataset.decline);return}
+  if(t.dataset.group){openGroup(t.dataset.group);return}
+  if(t.dataset.e){const i=$('#ctext');i.value+=t.dataset.e;i.focus();return}
+  if(t.id==='emobtn'){$('#emo').classList.toggle('hide');return}
+  if(t.id==='newgroup'){openNewGroup();return}
+  if(t.id==='gcancel'){show('chats');return}
+  if(t.id==='peoplebtn'){openGM();return}
+  if(t.id==='gmback'){openGroup(gmId);return}
+  if(t.id==='gmadd'){const g=groups.find(x=>x.id===gmId);const ids=[...document.querySelectorAll('#gmpick input:checked')].map(x=>x.value);if(!g||!ids.length){toast('Pick someone to add.');return}
+    saveGroup(g,[...new Set([...(g.members||[]),...ids])]).then(ok=>ok&&toast('Added to '+g.name+'.'));return}
+  if(t.id==='gmleave'){const g=groups.find(x=>x.id===gmId);if(!g)return;if(!leaveArm){leaveArm=true;renderGM();return}
+    saveGroup(g,(g.members||[]).filter(m=>m!==uid)).then(ok=>{if(ok){toast('You left '+g.name+'.');show('chats')}});return}
+  if(t.dataset.top){toggleTop(t.dataset.top);return}
+  if(t.dataset.c){editColor=t.dataset.c;drawSwatches();return}
+  if(t.id==='editbtn'){openEdit(false);return}
+  if(t.id==='logout'){firebase.auth().signOut().then(()=>location.reload());return}
+  if(t.id==='signin'){signIn();return}
+  if(t.id==='ecancel'){show('me');return}
+  if(t.id==='cback'){show(cur&&cur.type==='room'?'rooms':'chats');return}
+  if(t.id==='pingbtn'){send('ping','');buzz();return}
+  if(t.id==='pinchip'){const p=me()&&me().pin;if(p){navigator.clipboard.writeText(p).then(()=>toast('PIN copied: '+p),()=>toast('Your PIN is '+p))}return}
+});
+$('#emo').innerHTML=EMO.map(e=>`<button type="button" data-e="${e}" aria-label="${e}">${e}</button>`).join('');
+$('#gform').addEventListener('submit',async e=>{e.preventDefault();
+  const name=$('#gname').value.trim().slice(0,40);const ids=[...document.querySelectorAll('#gpick input:checked')].map(x=>x.value);
+  if(!name)return;if(!ids.length){toast('Pick at least one contact.');return}
+  const id=rid();$('#gsave').disabled=true;
+  try{await db.doc('groups/'+id).set({id,name,members:[uid,...ids],by:uid,t:Date.now()});groups.push({id,name,members:[uid,...ids],by:uid,t:Date.now()});subGroups();openGroup(id)}
+  catch(err){toast('Could not create group.')}
+  $('#gsave').disabled=false});
+$('#addform').addEventListener('submit',e=>{e.preventDefault();const v=$('#addpin').value;if(v.trim()){addByPin(v);$('#addpin').value=''}});
+$('#ctext').addEventListener('input',()=>{if(!cur||!$('#ctext').value.trim())return;const n=Date.now();if(n-lastTy<3000)return;lastTy=n;db.doc(cur.base+'/ty/'+uid).set({by:uid,t:n}).catch(()=>{})});
+$('#cform').addEventListener('submit',e=>{e.preventDefault();const v=$('#ctext').value.trim();if(!v)return;$('#ctext').value='';send('msg',v.slice(0,1000))});
+$('#wform').addEventListener('submit',async e=>{e.preventDefault();const v=$('#wtext').value.trim();if(!v||!profId)return;$('#wtext').value='';
+  try{await db.doc('walls/'+profId+'/m/'+rid()).set({by:uid,text:v.slice(0,500),t:Date.now()})}catch(err){toast('Could not post.')}});
+$('#epic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const img=new Image();const url=URL.createObjectURL(f);
+  img.onload=()=>{const s=128,cv=document.createElement('canvas');cv.width=cv.height=s;const x=cv.getContext('2d');const m=Math.min(img.width,img.height);
+    x.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,s,s);editPic=cv.toDataURL('image/jpeg',.75);URL.revokeObjectURL(url);toast('Picture ready. Tap Save.')};
+  img.onerror=()=>toast('That image could not be read.');img.src=url});
+$('#eform').addEventListener('submit',async e=>{e.preventDefault();
+  const old=me()||{};const status=$('#estatus').value.trim(),song=$('#esong').value.trim();
+  const p={...old,id:uid,name:$('#ename').value.trim().slice(0,30)||'New friend',status,song,about:$('#eabout').value.trim(),color:editColor,
+    pin:old.pin||Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(),
+    top:old.top||[],su:(status!==(old.status||'')||song!==(old.song||'')||!old.su)?Date.now():old.su};
+  if(editPic)p.pic=editPic;
+  $('#esave').disabled=true;
+  try{await db.doc('profiles/'+uid).set(p);P[uid]=p;joined=true;show('me')}
+  catch(err){toast('Could not save. Check your connection and try again.')}
+  $('#esave').disabled=false});
+
+/* ===== FIREBASE SETTINGS: paste yours here (see setup steps) ===== */
+const firebaseConfig={
+  apiKey:"PASTE_API_KEY",
+  authDomain:"PASTE_PROJECT_ID.firebaseapp.com",
+  projectId:"PASTE_PROJECT_ID",
+  appId:"PASTE_APP_ID"
+};
+/* ================================================================== */
+function signIn(){const p=new firebase.auth.GoogleAuthProvider();
+  firebase.auth().signInWithPopup(p).catch(e=>{if(e&&/popup/.test(e.code||''))firebase.auth().signInWithRedirect(p);else toast('Sign-in failed. Try again.')})}
+function start(){
+  const boot=$('#boot');boot.textContent='Loading PinSpace…';
+  const timer=setTimeout(()=>{boot.textContent='Still connecting… check your internet and refresh.'},10000);
+  db.collection('profiles').onSnapshot(s=>{
+    clearTimeout(timer);
+    const np={};s.docs.forEach(d=>{const p=d.data();if(p)np[p.id||d.id]=p});P=np;
+    if(!me()&&!(s.metadata&&s.metadata.fromCache)&&view!=='edit'){boot.classList.add('hide');openEdit(true);return}
+    if(me()&&!joined){joined=true;boot.classList.add('hide');show('chats');return}
+    if(view!=='edit')render();
+  },()=>{clearTimeout(timer);boot.textContent='PinSpace could not load. Check the Firestore rules were published.'});
+  db.collection('groups').where('members','array-contains',uid).onSnapshot(s=>{groups=s.docs.map(d=>d.data()).filter(g=>g&&g.id);subGroups();if(view==='chats'||view==='gm')render();if(cur&&cur.type==='group'){const g=groups.find(x=>x.id===cur.gid);if(g){cur.sub=g.members.map(m=>m===uid?'You':nm(m)).join(', ');subLine()}}},()=>{});
+  db.collection('adds').where('ids','array-contains',uid).onSnapshot(s=>{adds=s.docs.map(d=>d.data()).filter(Boolean);subPairs();if(view!=='edit'&&view!=='chat')render()},()=>{});
+}
+(()=>{
+  const boot=$('#boot');
+  if(!window.firebase){boot.textContent='Could not load Firebase. Check your internet and refresh.';return}
+  if(firebaseConfig.apiKey.startsWith('PASTE')){boot.textContent='Almost there: paste your Firebase settings into firebaseConfig in this file.';return}
+  firebase.initializeApp(firebaseConfig);
+  db=firebase.firestore();
+  let started=false;
+  firebase.auth().onAuthStateChanged(u=>{
+    if(u){uid=u.uid;if(!started){started=true;start()}return}
+    boot.classList.remove('hide');
+    boot.innerHTML='<div class="logo" style="font-size:40px;color:var(--blue)">Pin<b>Space</b></div><p>Chat, ping and gist with your people.</p><button id="signin">Sign in with Google</button>';
+  });
+})();
+}
+</script>
+</body>
+</html>
